@@ -54,4 +54,11 @@ jobs:
           test -x "packages/voiceover/native/darwin-arm64/Screen Reader Lab observer.app/Contents/MacOS/voiceover-observer"
       - name: Stage SDK on npm with provenance
         working-directory: packages/voiceover
-        run: npm stage publish . --access public --provenance
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! npm stage publish . --access public --provenance --logs-max=0 2>/dev/null |
+            sed -nE '/^\+ @accesslint\/voiceover@[0-9]+\.[0-9]+\.[0-9]+ \(staged( with id [a-zA-Z0-9_-]+)?\)$/p'; then
+            echo "::error::Could not confirm npm staging. Check staged packages before retrying."
+            exit 1
+          fi

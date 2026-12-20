@@ -1,4 +1,5 @@
 #!/bin/bash
+set +vx
 set -euo pipefail
 if (( $# )); then
   echo 'Usage: bash release-voiceover-observer.sh' >&2
@@ -12,6 +13,12 @@ umask 077
 : "${VOICEOVER_NOTARY_KEY_BASE64:?Set VOICEOVER_NOTARY_KEY_BASE64 to the App Store Connect API private key}"
 : "${VOICEOVER_NOTARY_KEY_ID:?Set VOICEOVER_NOTARY_KEY_ID}"
 
+export -n VOICEOVER_CERTIFICATE_BASE64 VOICEOVER_CERTIFICATE_PASSWORD
+export -n VOICEOVER_NOTARY_KEY_BASE64 VOICEOVER_NOTARY_KEY_ID VOICEOVER_NOTARY_ISSUER
+
+exec 3>&2 >/dev/null 2>&1
+stage="prepare signing files"
+trap 'printf "::error::Failed to %s.\n" "$stage" >&3' ERR
 directory=$(mktemp -d "$RUNNER_TEMP/voiceover-signing.XXXXXXXX")
 keychain="$directory/observer.keychain-db"
 cleanup() {
@@ -24,6 +31,7 @@ printf '%s' "$VOICEOVER_CERTIFICATE_BASE64" | /usr/bin/base64 -D > "$directory/c
 printf '%s' "$VOICEOVER_NOTARY_KEY_BASE64" | /usr/bin/base64 -D > "$directory/notary.p8"
 unset VOICEOVER_CERTIFICATE_BASE64 VOICEOVER_NOTARY_KEY_BASE64
 
+stage="configure the signing keychain"
 password=$(/usr/bin/openssl rand -hex 32)
 search_list=("$keychain")
 while IFS= read -r path; do
@@ -38,10 +46,13 @@ security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain"
 unset password
 security list-keychains -d user -s "${search_list[@]}"
 
+stage="configure Apple notarization"
 credentials=(--key "$directory/notary.p8" --key-id "$VOICEOVER_NOTARY_KEY_ID")
 if [[ -n "${VOICEOVER_NOTARY_ISSUER:-}" ]]; then
   credentials+=(--issuer "$VOICEOVER_NOTARY_ISSUER")
 fi
 xcrun notarytool store-credentials accesslint-voiceover --keychain "$keychain" "${credentials[@]}"
+unset credentials VOICEOVER_NOTARY_KEY_ID VOICEOVER_NOTARY_ISSUER
+stage="build, sign and notarize the VoiceOver observer"
 umask 022
 VOICEOVER_SIGNING_KEYCHAIN="$keychain" node packages/voiceover/scripts/build-observer.mts --release
