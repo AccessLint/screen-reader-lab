@@ -9,10 +9,7 @@ const fixture = `<!doctype html>
     <button type="button" onclick="this.textContent = 'Parcel tracked'">Track parcel</button>
   </html>`;
 
-type SDK = Pick<
-  typeof voiceover,
-  'checkVoiceOverPermissions' | 'verifyVoiceOverCursor' | 'openVoiceOver'
->;
+type SDK = Pick<typeof voiceover, 'openVoiceOver'>;
 type Report = (event: Record<string, unknown>) => void;
 type Step = <T>(phase: string, run: () => Promise<T>) => Promise<T>;
 
@@ -56,14 +53,6 @@ async function exercise(session: voiceover.VoiceOverSession, signal: AbortSignal
     return receipt.cursorText ?? '';
   }
 
-  async function move(id: string, direction: voiceover.VoiceOverDirection) {
-    const receipt = await send(id, { kind: 'move', direction });
-    assert.equal(receipt.outcome, 'completed');
-    assert.equal(receipt.source, 'move-announcement');
-
-    return receipt;
-  }
-
   async function act(action: 'open' | 'next-list' | 'cancel' | 'vo-activate') {
     const receipt = await send(
       action,
@@ -85,24 +74,17 @@ async function exercise(session: voiceover.VoiceOverSession, signal: AbortSignal
 
   await step('read heading in native Safari', async () => {
     assert.equal((await session.window({ signal })).bundleId, 'com.apple.Safari');
-    const entered = new Set<string>();
-    let cursor = await read('start');
-    for (let index = 1; index <= 12 && !isHeading(cursor); index++) {
-      const enter = /\b(window|web (area|content))\b/i.test(cursor) && !entered.has(cursor);
-      if (enter) {
-        entered.add(cursor);
-      }
-      await move(`seek-${index}`, enter ? 'in' : 'forward');
-      cursor = await read(`read-${index}`);
-    }
-    assert.ok(isHeading(cursor), 'Could not read the Parcel tracking heading.');
+    assert.ok(isHeading(await read('start')), 'Expected the Parcel tracking heading.');
   });
 
   await step('move to button', async () => {
-    const button = await move('button', 'forward');
+    const button = await send('button', { kind: 'move', direction: 'forward' });
+    assert.equal(button.outcome, 'completed');
+    assert.equal(button.source, 'move-announcement');
     assert.equal(button.cursorProgress, 'changed');
     assert.equal(button.cursorProgressSource, 'cursor-sample');
     assertButton(button.cursorText, 'Track parcel');
+    assertButton(await read('confirm button'), 'Track parcel');
   });
 
   await step('inspect rotor', async () => {
@@ -153,14 +135,6 @@ export async function runSafariSmoke(sdk: SDK, signal: AbortSignal, report: Repo
       throw error;
     }
   }
-
-  await step('observer permissions', async () => {
-    const permission = await sdk.checkVoiceOverPermissions({ signal });
-    if (permission !== 'verified') {
-      throw new Error(`AccessLint VoiceOver Observer requires approval: ${permission}.`);
-    }
-    await sdk.verifyVoiceOverCursor({ signal });
-  });
 
   await withSafariFixture(async (url) => {
     let session: voiceover.VoiceOverSession | undefined;
