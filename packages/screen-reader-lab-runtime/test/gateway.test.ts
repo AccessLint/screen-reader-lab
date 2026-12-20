@@ -107,6 +107,7 @@ test('an OAuth caller opens, reads, and closes its hosted VoiceOver session over
   const resource = `https://127.0.0.1:${address.port}/mcp`;
   const issuer = 'https://issuer.example.test';
   const target = 'https://tests.example.test/fixture';
+  const httpTarget = 'http://tests.example.test/fixture';
   const config = {
     resource,
     oauth: { issuer, jwksUrl: `${base}/jwks` },
@@ -196,8 +197,9 @@ test('an OAuth caller opens, reads, and closes its hosted VoiceOver session over
     (await owner('voiceover_session_open', { url: 'https://elsewhere.example.test/' })).outcome,
     'blocked',
   );
-  const opened = await owner('voiceover_session_open', { url: target });
+  const opened = await owner('voiceover_session_open', { url: httpTarget });
   assert.equal(opened.outcome, 'opened');
+  assert.equal(opened.url, target);
   const session = { sessionId: opened.sessionId };
   const enable = { ...session, enabled: true };
   assert.equal((await other('voiceover_session_preview', enable)).watching, false);
@@ -258,8 +260,13 @@ test('an OAuth caller opens, reads, and closes its hosted VoiceOver session over
       gateway.updateTargets({ ...config, testTargets: domains });
       const unsigned = await client('alice');
       assert.equal((await unsigned('voiceover_session_open', { url: target })).outcome, 'blocked');
-      const reopened = await next('voiceover_session_open', { url: target });
+      assert.equal(
+        (await next('voiceover_session_open', { url: `${httpTarget}/other` })).outcome,
+        'blocked',
+      );
+      const reopened = await next('voiceover_session_open', { url: httpTarget });
       assert.equal(reopened.outcome, 'opened');
+      assert.equal(reopened.url, target);
       assert.deepEqual(navigations, ['exact-url', { domains }]);
       assert.deepEqual(reopened.capabilities, ['read', 'move', 'navigate']);
       const request = { ...navigate, sessionId: reopened.sessionId };

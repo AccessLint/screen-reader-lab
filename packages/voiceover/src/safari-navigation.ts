@@ -62,6 +62,17 @@ export class NavigationBlocked extends Error {
   }
 }
 
+function siteDestination(url: URL, domains?: readonly string[]) {
+  if (url.protocol !== 'http:' || !domains || domains[0] === '*') {
+    return url;
+  }
+
+  const upgraded = new URL(url);
+  upgraded.protocol = 'https:';
+
+  return upgraded;
+}
+
 function navigationGuard() {
   const bundle = readFileSync(require.resolve('tldts/dist/index.cjs.min.js'), 'utf8');
 
@@ -71,13 +82,18 @@ function navigationGuard() {
       ${bundle}
     })(suffixes);
     const matches = (${matchesVoiceOverDomains.toString()});
+    const destination = (${siteDestination.toString()});
     const state = { blocked: false };
     window[marker] = state;
-    const check = (event, href) => {
-      const url = URL.parse(href, document.baseURI);
-      if (url && ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password) {
+    const check = (event, href, upgrade) => {
+      const requested = URL.parse(href, document.baseURI);
+      if (requested && ['http:', 'https:'].includes(requested.protocol) && !requested.username && !requested.password) {
+        const url = destination(requested, domains);
         const site = suffixes.getDomain(url.hostname, { allowPrivateDomains: true }) ?? url.hostname;
-        if (domains ? matches(url, domains) : site === domain) return;
+        if (domains ? matches(url, domains) : site === domain) {
+          if (url.href === requested.href) return;
+          if (upgrade) return upgrade(url.href);
+        }
       }
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -85,13 +101,23 @@ function navigationGuard() {
     };
     window.addEventListener('click', event => {
       const link = event.composedPath().find(node => node.matches?.('a[href], area[href]'));
-      if (link) check(event, link.href);
+      if (link) check(event, link.href, url => { link.href = url; });
     }, true);
     window.addEventListener('submit', event => {
       const button = event.submitter;
-      check(event, button?.hasAttribute('formaction') ? button.formAction : event.target.action);
+      if (button?.hasAttribute('formaction')) {
+        check(event, button.formAction, url => { button.formAction = url; });
+      } else {
+        check(event, event.target.action, url => { event.target.action = url; });
+      }
     }, true);
-    window.navigation?.addEventListener('navigate', event => check(event, event.destination.url));
+    window.navigation?.addEventListener('navigate', event => {
+      check(event, event.destination.url, event.cancelable && !event.formData && (url => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        location.assign(url);
+      }));
+    });
   `;
 }
 
@@ -223,12 +249,13 @@ export function createPageNavigation(
 }
 
 function createSiteNavigation(
-  start: URL,
+  requested: URL,
   marker: string,
   request: Request,
   rules?: readonly string[],
 ) {
   const domains = rules && [...rules];
+  const start = siteDestination(requested, domains);
   if (
     domains &&
     ((!(domains.length === 1 && domains[0] === '*') && !domains.every(validVoiceOverDomain)) ||
@@ -261,11 +288,10 @@ function createSiteNavigation(
       await site.verify(signal);
     },
     async prepareNavigation(destination: string, _commandId: string, signal: AbortSignal) {
-      if (!allowed(destination)) {
+      const url = siteDestination(new URL(destination), domains).href;
+      if (!allowed(url)) {
         throw new NavigationBlocked();
       }
-
-      const url = new URL(destination).href;
 
       return {
         send: () => request('POST', '/url', undefined, { url }),

@@ -76,7 +76,9 @@ await withVoiceOver(
 );
 ```
 
-The receipt includes the verified URL after redirects and a cursor read. `session.url` tracks the last verified page. A destination outside the session’s rules returns `blocked` with `dispatch: 'not-sent'`. With `'same-site'` or `{ domains: ['example.com', '*.example.org'] }`, a redirect outside the approved sites makes Safari attempt to return to the previous page. The receipt reports `blocked` with `dispatch: 'sent'`.
+With `{ domains: ['example.com', '*.example.org'] }`, the SDK upgrades HTTP destinations to HTTPS before loading them. The host must match a rule and the HTTPS port must be 443. Local `'same-site'` sessions and `{ domains: ['*'] }` still support HTTP.
+
+The receipt includes the verified URL after redirects and a cursor read. `session.url` tracks the last verified page. A destination outside the session’s rules returns `blocked` with `dispatch: 'not-sent'`. With `'same-site'` or domain rules, a redirect outside the approved sites makes Safari attempt to return to the previous page. The receipt reports `blocked` with `dispatch: 'sent'`.
 
 ### Approve individual pages
 
