@@ -1,5 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { getDomain } from 'tldts';
+import type { VoiceOverSessionOptions } from './session';
+
+export function parseVoiceOverWebUrl(input: string) {
+  if (!/^https?:\/\/[^/?#@]+(?:[/?#]|$)/i.test(input) || /[\s\\\p{Cc}]/u.test(input)) {
+    return;
+  }
+  const url = URL.parse(input);
+  if (url && matchesVoiceOverDomains(url, ['*'])) {
+    return url;
+  }
+}
 
 export function validVoiceOverDomain(rule: string) {
   const host = rule.replace(/^\*\./, '').toLowerCase();
@@ -107,7 +118,111 @@ type Request = (
   body?: object,
 ) => Promise<unknown>;
 
-export function createSiteNavigation(
+export function createPageNavigation(
+  start: URL,
+  marker: string,
+  request: Request,
+  policy: NonNullable<VoiceOverSessionOptions['navigation']>,
+) {
+  if (policy === 'same-site' || (typeof policy === 'object' && 'domains' in policy)) {
+    return createSiteNavigation(
+      start,
+      marker,
+      request,
+      policy === 'same-site' ? undefined : policy.domains,
+    );
+  }
+
+  const approve = policy === 'exact-url' ? undefined : policy.approve;
+  let pinned = start.href;
+
+  async function allowed(
+    url: string,
+    signal: AbortSignal,
+    commandId?: string,
+    redirectedFrom?: string,
+  ) {
+    signal.throwIfAborted();
+    const result = await approve?.(url, { signal, commandId, redirectedFrom });
+    signal.throwIfAborted();
+
+    return result === true;
+  }
+
+  async function currentUrl(signal?: AbortSignal) {
+    const location = await request('GET', '/url', signal);
+    const url = typeof location === 'string' && parseVoiceOverWebUrl(location);
+    if (!url) {
+      throw new Error('Safari did not return a valid web URL.');
+    }
+
+    return url.href;
+  }
+
+  async function verify(signal?: AbortSignal, expected = pinned) {
+    if ((await currentUrl(signal)) !== expected) {
+      throw new Error('Safari navigated away from the configured VoiceOver test URL.');
+    }
+    const title = await request('POST', '/execute/sync', signal, {
+      script: 'return document.title;',
+      args: [],
+    });
+    if (title !== marker) {
+      throw new Error('The original Safari automation window lost its VoiceOver marker.');
+    }
+  }
+
+  async function pin(requested: string, signal: AbortSignal, commandId?: string) {
+    const landing = await currentUrl(signal);
+    if (
+      landing !== new URL(requested).href &&
+      !(await allowed(landing, signal, commandId, requested))
+    ) {
+      throw new Error('Safari redirected to an unapproved URL.');
+    }
+
+    const result = await request('POST', '/execute/sync', signal, {
+      script: `
+        if (location.href !== arguments[0]) return 'changed';
+        document.title = arguments[1];
+        return 'ready';
+      `,
+      args: [landing, marker],
+    });
+    if (result !== 'ready') {
+      throw new Error('Safari changed pages during navigation.');
+    }
+    await verify(signal, landing);
+    pinned = landing;
+  }
+
+  async function prepareNavigation(url: string, commandId: string, signal: AbortSignal) {
+    if (!(await allowed(url, signal, commandId))) {
+      throw new NavigationBlocked();
+    }
+
+    return {
+      send: () => request('POST', '/url', undefined, { url }),
+      confirm: () => pin(url, signal, commandId),
+    };
+  }
+
+  return {
+    get href() {
+      return pinned;
+    },
+    async approveStart(signal: AbortSignal) {
+      if (approve && !(await allowed(start.href, signal))) {
+        throw new NavigationBlocked();
+      }
+    },
+    identify: (signal: AbortSignal) => pin(start.href, signal),
+    prepareNavigation: approve && prepareNavigation,
+    verify,
+  };
+}
+
+function createSiteNavigation(
   start: URL,
   marker: string,
   request: Request,
@@ -138,9 +253,27 @@ export function createSiteNavigation(
     return (getDomain(url.hostname, { allowPrivateDomains: true }) ?? url.hostname) === domain;
   }
 
-  return {
+  const site = {
+    async approveStart(signal: AbortSignal) {
+      signal.throwIfAborted();
+    },
+    async identify(signal: AbortSignal) {
+      await site.verify(signal);
+    },
+    async prepareNavigation(destination: string, _commandId: string, signal: AbortSignal) {
+      if (!allowed(destination)) {
+        throw new NavigationBlocked();
+      }
+
+      const url = new URL(destination).href;
+
+      return {
+        send: () => request('POST', '/url', undefined, { url }),
+        confirm: () => site.verify(signal),
+      };
+    },
     get href() {
-      return lastAllowed;
+      return lastAllowed ?? start.href;
     },
     async verify(signal?: AbortSignal) {
       let blocked = false;
@@ -189,4 +322,6 @@ export function createSiteNavigation(
       throw new Error('Could not restore the Safari automation page.');
     },
   };
+
+  return site;
 }

@@ -10,6 +10,7 @@ import { appleEventsCommandSchema, openVoiceOver, withVoiceOver } from '../src';
 import * as apple from '../src/apple-events-runner';
 import * as desktopHelpers from '../src/desktop-helpers';
 import * as desktopLock from '../src/desktop-lock';
+import { createPageNavigation } from '../src/safari-navigation';
 import * as safari from '../src/safari-target';
 
 const applicationId = 'com.apple.TextEdit';
@@ -36,29 +37,97 @@ function desktop(bundleId = applicationId) {
     return { directory: lock, release() {} };
   });
   const preflight = spyOn(apple, 'checkAppleEvents').mockResolvedValue('observer');
-  const create = spyOn(safari, 'createSafariTarget').mockImplementation((_url, journal) => ({
-    async identify() {
-      journal.recordSafariStarting();
-
-      return marker;
-    },
-    async verify() {},
-    async prepareText() {
-      throw new Error('Unexpected text input');
-    },
-    async close() {
-      journal.recordSafariClosed();
-    },
-  }));
   const state = {
     window: { bundleId, processId: 42, windowTitle: marker },
     cursor: 'Start heading level 1',
     phrase: 'heading level 1 Start',
     moves: [] as string[][],
     activations: 0,
+    url: '',
+    loads: [] as string[],
+    onLoad: async (destination: string) => destination,
+    onVerify: (_signal?: AbortSignal) => {},
     onSample: async (_signal?: AbortSignal) => {},
     onMove: () => {},
   };
+  const create = spyOn(safari, 'createSafariTarget').mockImplementation(
+    (start, journal, policy) => {
+      let previous = start;
+      let opened = false;
+      const page = createPageNavigation(
+        new URL(start),
+        marker,
+        async (method, path, signal, body) => {
+          signal?.throwIfAborted();
+          if (method === 'GET' && path === '/url') {
+            return state.url;
+          }
+
+          if (method === 'POST' && path === '/url' && body && 'url' in body) {
+            const destination = String(body.url);
+            state.loads.push(destination);
+            previous = state.url;
+            state.url = await state.onLoad(destination);
+            state.window.windowTitle = 'New page';
+
+            return;
+          }
+
+          if (method === 'POST' && path === '/back') {
+            state.url = previous;
+
+            return;
+          }
+
+          if (method === 'POST' && path === '/execute/sync' && body && 'args' in body) {
+            if ('script' in body && body.script === 'return document.title;') {
+              return state.window.windowTitle;
+            }
+
+            if (!Array.isArray(body.args) || body.args[0] !== state.url) {
+              return 'changed';
+            }
+            state.window.windowTitle = body.args[1];
+
+            return 'ready';
+          }
+          throw new Error('Unexpected WebDriver request');
+        },
+        policy,
+      );
+      async function verify(signal?: AbortSignal) {
+        state.onVerify(signal);
+        signal?.throwIfAborted();
+        await page.verify(signal);
+      }
+
+      return {
+        async identify(signal) {
+          await page.approveStart(signal);
+          journal.recordSafariStarting();
+          opened = true;
+          state.url ||= start;
+          state.window.windowTitle = 'New page';
+          await page.identify(signal);
+
+          return marker;
+        },
+        verify,
+        get href() {
+          return page.href;
+        },
+        navigation: page.prepareNavigation && { prepareNavigation: page.prepareNavigation, verify },
+        async prepareText() {
+          throw new Error('Unexpected text input');
+        },
+        async close() {
+          if (opened) {
+            journal.recordSafariClosed();
+          }
+        },
+      };
+    },
+  );
   const calls: string[][] = [];
   spyOn(apple, 'createAppleEventsRunner').mockImplementation((observer, journal, lostFocus) =>
     createRunner(observer, journal, lostFocus, async (_, args, signal) => {
@@ -86,6 +155,8 @@ function desktop(bundleId = applicationId) {
           state.phrase = 'Expanded';
 
           return '';
+        case 'rotor':
+          return args[1] === 'open' ? '42' : 'null';
         default:
           throw new Error('Unexpected observer command');
       }
@@ -193,6 +264,283 @@ test('Safari uses the observer by default and keeps cursor text separate from sp
     voiceover: 'unchanged',
   });
   expect(existsSync(lock)).toBe(false);
+});
+
+function navigate(id: string, url: string) {
+  return { id, command: { kind: 'navigate', url } } as const;
+}
+
+test('navigate reuses the Safari session and replays the verified destination and cursor', async () => {
+  const { create, state } = desktop('com.apple.Safari');
+  const request = navigate('orders', 'https://shop.example.com/orders?filter=open#today');
+  const destination = 'https://shop.example.com/orders/today';
+  state.onLoad = async () => {
+    state.cursor = 'Orders heading level 1';
+
+    return destination;
+  };
+  const session = await openVoiceOver(url, { navigation: 'same-site' });
+  try {
+    expect(session.capabilities).toContain('navigate');
+    const loading = session.run(request);
+    const read = session.currentSpeech();
+    expect(await session.run(request)).toEqual({ outcome: 'pending', dispatch: 'unknown' });
+    const receipt = await loading;
+    expect(receipt).toEqual({
+      outcome: 'completed',
+      dispatch: 'sent',
+      url: destination,
+      cursorText: state.cursor,
+      speech: state.cursor,
+      source: 'cursor-text',
+      lastPhrase: null,
+    });
+    expect(session.url).toBe(destination);
+    expect(await read).toBe('Orders heading level 1');
+    expect(await session.run(navigate(request.id, url))).toMatchObject({
+      outcome: 'blocked',
+      dispatch: 'not-sent',
+    });
+    expect(await session.run(navigate('outside', 'https://notexample.com/'))).toMatchObject({
+      outcome: 'blocked',
+      dispatch: 'not-sent',
+    });
+    state.onLoad = async (url) => url;
+    expect(await session.run(navigate('return', url))).toMatchObject({ outcome: 'completed', url });
+    expect(await session.run(request)).toEqual(receipt);
+    expect(session.url).toBe(url);
+    expect(state.loads).toEqual([request.command.url, url]);
+    expect(create).toHaveBeenCalledTimes(1);
+  } finally {
+    await session.close();
+  }
+});
+
+test('navigate enforces the approved domains before loading and on redirects', async () => {
+  const { state, calls } = desktop('com.apple.Safari');
+  const navigation = { domains: ['example.com', '*.example.org'] };
+  const session = await openVoiceOver(url, { navigation });
+  try {
+    for (const destination of [
+      'https://example.org/',
+      'https://www.example.com/',
+      'http://example.com/',
+      'https://example.com:8080/',
+      'https://user:pass@example.com/',
+      'file:///tmp/test.html',
+      '/relative',
+    ]) {
+      expect(await session.run(navigate(destination, destination))).toMatchObject({
+        outcome: 'blocked',
+        dispatch: 'not-sent',
+      });
+    }
+    expect(state.loads).toEqual([]);
+    const approved = 'https://a.b.example.org/';
+    expect(await session.run(navigate('approved', approved))).toMatchObject({
+      outcome: 'completed',
+      url: approved,
+    });
+    state.onLoad = async () => 'https://unapproved.example.net/';
+    const redirect = navigate('redirect', url + 'redirect');
+    expect(await session.run(redirect)).toEqual({
+      outcome: 'blocked',
+      dispatch: 'sent',
+      reason: 'Navigation outside the approved sites was blocked.',
+    });
+    expect(state.loads).toEqual([approved, redirect.command.url]);
+    expect(calls.filter(([command]) => command === 'sample')).toHaveLength(1);
+    expect(session.url).toBe(approved);
+    expect(await session.currentSpeech()).toBe(state.cursor);
+  } finally {
+    await session.close();
+  }
+});
+
+test('Safari requires approval before launch and after a startup redirect', async () => {
+  const { state, calls, lock } = desktop('com.apple.Safari');
+  const deny = async () => false;
+  await expect(openVoiceOver(url, { navigation: { approve: deny } })).rejects.toMatchObject({
+    cleanup: { status: 'verified', browser: 'not-launched' },
+  });
+  expect(state.url).toBe('');
+  expect(existsSync(lock)).toBe(false);
+
+  state.url = 'https://unapproved.example.org/';
+  const approve = mock(async (destination: string) => destination === url);
+  await expect(openVoiceOver(url, { navigation: { approve } })).rejects.toMatchObject({
+    cleanup: { status: 'verified', browser: 'closed' },
+  });
+  expect(approve.mock.calls.map(([destination]) => destination)).toEqual([url, state.url]);
+  expect(calls).toEqual([]);
+  expect(existsSync(lock)).toBe(false);
+});
+
+test('navigate binds approvals to the requested URL, command and verified redirect', async () => {
+  const { state } = desktop('com.apple.Safari');
+  const landing = 'https://www.example.com/';
+  const request = navigate('orders', 'https://orders.example.org');
+  const final = 'https://orders.example.org/latest';
+  const checks: [string, string | undefined, string | undefined][] = [];
+  state.url = landing;
+  state.onLoad = async () => {
+    expect(checks.at(-1)).toEqual([request.command.url, request.id, undefined]);
+
+    return final;
+  };
+  const session = await openVoiceOver(url, {
+    navigation: {
+      async approve(destination, { signal, commandId, redirectedFrom }) {
+        expect(signal).toBeInstanceOf(AbortSignal);
+        signal.throwIfAborted();
+        checks.push([destination, commandId, redirectedFrom]);
+
+        return true;
+      },
+    },
+  });
+  try {
+    expect(session.capabilities).toContain('navigate');
+    expect(session.url).toBe(landing);
+    const receipt = await session.run(request);
+    expect(receipt).toMatchObject({ outcome: 'completed', dispatch: 'sent', url: final });
+    expect(await session.run(request)).toEqual(receipt);
+    expect(session.url).toBe(final);
+    expect(await session.currentSpeech()).toBe(state.cursor);
+    expect(state.loads).toEqual([request.command.url]);
+    expect(checks).toEqual([
+      [url, undefined, undefined],
+      [landing, undefined, url],
+      [request.command.url, request.id, undefined],
+      [final, request.id, request.command.url],
+    ]);
+  } finally {
+    await session.close();
+  }
+});
+
+test('a denied navigate leaves Safari pinned to the last approved page', async () => {
+  const { state, calls } = desktop('com.apple.Safari');
+  const approved = 'https://shop.example.org';
+  const denied = approved + '/private';
+  const approve = mock(async (destination: string) => [url, approved].includes(destination));
+  state.onLoad = async (destination) => new URL(destination).href;
+  const session = await openVoiceOver(url, { navigation: { approve } });
+  try {
+    expect(await session.run(navigate('shop', approved))).toMatchObject({
+      outcome: 'completed',
+      url: approved + '/',
+    });
+    expect(await session.run(navigate('private', denied))).toMatchObject({
+      outcome: 'blocked',
+      dispatch: 'not-sent',
+    });
+    expect(state.loads).toEqual([approved]);
+    expect(session.url).toBe(approved + '/');
+    expect(await session.currentSpeech()).toBe(state.cursor);
+
+    state.url = url;
+    expect(await session.run({ id: 'read', command: { kind: 'read' } })).toMatchObject({
+      outcome: 'interrupted',
+      dispatch: 'not-sent',
+    });
+    expect(calls.filter(([command]) => command === 'sample')).toHaveLength(2);
+    expect(approve.mock.calls.map(([destination]) => destination)).toEqual([url, approved, denied]);
+  } finally {
+    await session.close();
+  }
+});
+
+test('a denied redirect closes Safari without a sample or session URL change', async () => {
+  const { state, calls } = desktop('com.apple.Safari');
+  const request = navigate('orders', url + 'orders');
+  const denied = 'https://unapproved.example.org/';
+  state.onLoad = async () => denied;
+  const session = await openVoiceOver(url, {
+    navigation: { approve: async (destination) => destination !== denied },
+  });
+  try {
+    const receipt = await session.run(request);
+    expect(receipt).toMatchObject({ outcome: 'interrupted', dispatch: 'sent' });
+    expect(receipt).not.toHaveProperty('url');
+    expect(session.signal.aborted).toBe(true);
+    expect(session.url).toBe(url);
+    expect(state.loads).toEqual([request.command.url]);
+    expect(calls.some(([command]) => command === 'sample')).toBe(false);
+  } finally {
+    expect(await session.close()).toMatchObject({ status: 'verified', browser: 'closed' });
+  }
+});
+
+test('Safari cannot change the landing page while a redirect awaits approval', async () => {
+  const { state, calls } = desktop('com.apple.Safari');
+  const redirect = 'https://example.org/final';
+  state.onLoad = async () => redirect;
+  const session = await openVoiceOver(url, {
+    navigation: {
+      async approve(destination) {
+        if (destination === redirect) {
+          state.url = 'https://example.org/unapproved';
+        }
+
+        return true;
+      },
+    },
+  });
+  try {
+    expect(await session.run(navigate('change', url + 'start'))).toMatchObject({
+      outcome: 'interrupted',
+      dispatch: 'sent',
+    });
+    expect(session.url).toBe(url);
+    expect(calls.some(([command]) => command === 'sample')).toBe(false);
+  } finally {
+    await session.close();
+  }
+});
+
+test('navigate is unavailable for pinned Safari pages, foreground apps and an open rotor', async () => {
+  const { state } = desktop('com.apple.Safari');
+  const request = navigate('next', url + 'next');
+  const blocked = { outcome: 'blocked', dispatch: 'not-sent' };
+  for (const target of [url, 'com.apple.Safari']) {
+    await withVoiceOver(target, async (session) => {
+      expect(session.capabilities).not.toContain('navigate');
+      expect(await session.run(request)).toMatchObject(blocked);
+    });
+  }
+  await withVoiceOver(
+    url,
+    async (session) => {
+      const command = { kind: 'rotor', action: 'open' } as const;
+      expect(await session.run({ id: 'open', command })).toMatchObject({ rotorOpen: true });
+      expect(await session.run(request)).toMatchObject(blocked);
+    },
+    { navigation: 'same-site' },
+  );
+  expect(state.loads).toEqual([]);
+});
+
+test('closing waits for Safari navigation to settle and withholds the destination sample', async () => {
+  const { state, calls, lock } = desktop('com.apple.Safari');
+  const load = new EventEmitter();
+  const started = once(load, 'started');
+  const released = once(load, 'release');
+  state.onLoad = async (destination) => {
+    load.emit('started');
+    await released;
+
+    return destination;
+  };
+  const session = await openVoiceOver(url, { navigation: 'same-site' });
+  const pending = session.run(navigate('next', url + 'next'));
+  await started;
+  const cleanup = session.close();
+  expect(existsSync(lock)).toBe(true);
+  load.emit('release');
+  expect(await pending).toMatchObject({ outcome: 'interrupted', dispatch: 'sent' });
+  expect(await cleanup).toMatchObject({ status: 'verified', browser: 'closed' });
+  expect(calls.some(([command]) => command === 'sample')).toBe(false);
 });
 
 test('Safari keeps local sampling options separate from the MCP action allowlist', async () => {
@@ -353,26 +701,12 @@ test('closing interrupts queued commands before dispatch', async () => {
 });
 
 test('cancelling Safari confirmation closes the browser before releasing the desktop', async () => {
-  const { create, lock } = desktop('com.apple.Safari');
+  const { state, lock } = desktop('com.apple.Safari');
   const cancel = new AbortController();
-  create.mockImplementation((_url, journal) => ({
-    async identify() {
-      journal.recordSafariStarting();
-
-      return marker;
-    },
-    async verify(signal) {
-      expect(existsSync(lock)).toBe(true);
-      cancel.abort(new Error('Cancelled Safari startup.'));
-      signal?.throwIfAborted();
-    },
-    async prepareText() {
-      throw new Error('Unexpected text input');
-    },
-    async close() {
-      journal.recordSafariClosed();
-    },
-  }));
+  state.onVerify = () => {
+    expect(existsSync(lock)).toBe(true);
+    cancel.abort(new Error('Cancelled Safari startup.'));
+  };
   await expect(openVoiceOver(url, { signal: cancel.signal })).rejects.toMatchObject({
     message: expect.stringContaining('Cancelled Safari startup.'),
     cleanup: { status: 'verified', browser: 'closed', voiceover: 'unchanged' },

@@ -56,6 +56,51 @@ console.log(speech);
 
 For test runner integrations, see the [Playwright](../voiceover-playwright/README.md) and [Vitest](../voiceover-vitest/README.md) fixtures.
 
+### Change pages in Safari
+
+When `session.capabilities` includes `navigate`, supply an absolute HTTP or HTTPS URL to load a page in the same tab. Select or cancel any open rotor first.
+
+```ts
+await withVoiceOver(
+  'https://example.com/',
+  async (session) => {
+    const receipt = await session.run({
+      id: 'contact',
+      command: { kind: 'navigate', url: 'https://example.com/contact' },
+    });
+    if (receipt.outcome === 'completed') {
+      console.log(receipt.url, receipt.cursorText);
+    }
+  },
+  { navigation: 'same-site' },
+);
+```
+
+The receipt includes the verified URL after redirects and a cursor read. `session.url` tracks the last verified page. A destination outside the session’s rules returns `blocked` with `dispatch: 'not-sent'`. With `'same-site'` or `{ domains: ['example.com', '*.example.org'] }`, a redirect outside the approved sites makes Safari attempt to return to the previous page. The receipt reports `blocked` with `dispatch: 'sent'`.
+
+### Approve individual pages
+
+Pass `navigation.approve` to control each explicit page change. Return `true` to allow a URL. The SDK calls the function before opening Safari, before sending each `navigate` command, and again if Safari lands on a different URL.
+
+```ts
+const pages = new Set(['https://example.com/', 'https://docs.example.org/help/']);
+const session = await openVoiceOver('https://example.com/', {
+  navigation: { approve: (url) => pages.has(url) },
+});
+try {
+  await session.run({
+    id: 'help',
+    command: { kind: 'navigate', url: 'https://docs.example.org/help/' },
+  });
+} finally {
+  await session.close();
+}
+```
+
+The callback receives `(url, { signal, commandId, redirectedFrom })` and can return a promise. Forward `signal` to asynchronous checks. Startup has no command ID. A redirect includes the requested URL in `redirectedFrom` and keeps the same command ID. The SDK passes the original command URL for approval and uses absolute, normalized URLs for startup and landing pages.
+
+Safari stays on the approved page between commands. An unapproved redirect ends the session before the SDK returns any text from the new page. Safari may already have contacted intermediate destinations and loaded subresources. Use trusted pages.
+
 ### Navigate the web rotor
 
 In a Safari URL session, check that `session.capabilities` includes `rotor`. Move to an item on the page and call `session.run({ id: 'open', command: { kind: 'rotor', action: 'open' } })`. The observer uses the default Control-Option-U shortcut. Keep Safari in front and leave the keyboard idle during the session.

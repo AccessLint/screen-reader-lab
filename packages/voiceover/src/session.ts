@@ -1,7 +1,8 @@
 import type { z } from 'zod';
 import {
   applicationIdSchema,
-  type navigationCommandSchema,
+  type cursorCommandSchema,
+  type navigateCommandSchema,
   parseURL,
   type ActResult,
   type ObserveResult,
@@ -9,17 +10,25 @@ import {
   type VoiceOverRotorCommand,
 } from './commands';
 
-export type VoiceOverCommand = z.infer<typeof navigationCommandSchema>;
+export type VoiceOverCommand = z.infer<typeof cursorCommandSchema | typeof navigateCommandSchema>;
 export type VoiceOverDirection = Extract<VoiceOverCommand, { kind: 'move' }>['direction'];
 
 export type VoiceOverCursorProgress = 'changed' | 'unknown';
 export type VoiceOverCursorProgressSource = 'cursor-sample';
 export type VoiceOverBackend = 'apple-events';
+export type VoiceOverNavigationApproval = (
+  url: string,
+  context: { signal: AbortSignal; commandId?: string; redirectedFrom?: string },
+) => boolean | Promise<boolean>;
 export type VoiceOverSessionOptions = {
   signal?: AbortSignal;
   /** @deprecated All sessions use Apple Events. */
   backend?: VoiceOverBackend;
-  navigation?: 'exact-url' | 'same-site' | { domains: readonly string[] };
+  navigation?:
+    | 'exact-url'
+    | 'same-site'
+    | { domains: readonly string[] }
+    | { approve: VoiceOverNavigationApproval };
 };
 
 export type RejectedReceipt = {
@@ -33,6 +42,7 @@ export type VoiceOverCommandReceipt =
   | {
       outcome: 'completed';
       dispatch: 'sent';
+      url?: string;
       speech: string | null;
       source: 'cursor-text' | 'move-announcement';
       cursorText?: string | null;
@@ -97,7 +107,7 @@ export interface VoiceOverWindow {
   readonly windowTitle: string;
 }
 
-interface VoiceOverSessionControls {
+export interface VoiceOverSessionControls {
   readonly signal: AbortSignal;
   readonly capabilities: readonly SessionCommand['kind'][];
   currentSpeech(options?: { signal?: AbortSignal }): Promise<string | null>;

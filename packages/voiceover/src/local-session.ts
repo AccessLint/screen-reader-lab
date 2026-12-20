@@ -1,6 +1,7 @@
 import {
+  cursorCommandSchema,
   desktopCommandSchema,
-  navigationCommandSchema,
+  navigateCommandSchema,
   rotorCommandSchema,
   safariActionSchema,
   type VoiceOverDesktopCommand,
@@ -13,13 +14,12 @@ import {
   type RejectedReceipt,
   type SessionCommand,
   type SessionReceipt,
-  type VoiceOverApplicationSession,
   type VoiceOverCleanup,
   type VoiceOverCommand,
   VoiceOverCommandError,
   type VoiceOverCommandReceipt,
   type VoiceOverDesktopCommandReceipt,
-  type VoiceOverSession,
+  type VoiceOverSessionControls,
   type VoiceOverSessionOptions,
   VoiceOverStartupError,
   type VoiceOverTarget,
@@ -44,8 +44,8 @@ const commandLimit = 256;
 
 type RunnerReceipt = VoiceOverCommandReceipt & { target?: VoiceOverWindow };
 
-function operation(command: VoiceOverCommand): RunnerOperation {
-  const parsed = navigationCommandSchema.safeParse(command);
+function operation(command: VoiceOverCommand) {
+  const parsed = cursorCommandSchema.safeParse(command);
   if (!parsed.success) {
     throw new Error('Provide read or move with a supported VoiceOver direction.');
   }
@@ -158,7 +158,7 @@ export async function openLocalSession(
         signal: runnerStop.signal,
         sessionDeadline: deadline,
         target: runnerTarget,
-        ...(navigation !== 'exact-url' && safari && { verifyPage: safari.verify }),
+        navigation: safari?.navigation,
       });
     })
     .then(() => finish(), finish);
@@ -337,7 +337,7 @@ export async function openLocalSession(
 
     try {
       if (runner.rotorOpen && op !== 'scope' && op !== 'read') {
-        return blocked('Select an item or cancel the rotor before moving the cursor.');
+        return blocked('Select an item or cancel the rotor before navigating.');
       }
 
       await safari?.verify(signal);
@@ -358,7 +358,11 @@ export async function openLocalSession(
         outcome: 'completed',
         dispatch,
         speech: reply.speech ?? null,
-        source: op === 'read' || op === 'scope' ? 'cursor-text' : 'move-announcement',
+        source:
+          typeof op === 'object' || op === 'read' || op === 'scope'
+            ? 'cursor-text'
+            : 'move-announcement',
+        ...(typeof op === 'object' && { url: safari?.href }),
         ...reply.observation,
         ...(window && { target: window }),
         ...(reply.cursorProgress !== undefined && { cursorProgress: reply.cursorProgress }),
@@ -464,7 +468,18 @@ export async function openLocalSession(
 
     let key: string;
     let execute: () => Promise<SessionReceipt>;
-    if ((command?.kind === 'act' || command?.kind === 'rotor') && safari) {
+    if (command?.kind === 'navigate') {
+      if (!safari?.navigation) {
+        return blocked('Navigation requires a Safari session that allows changing pages.');
+      }
+      const parsed = navigateCommandSchema.safeParse(command);
+      if (!parsed.success) {
+        return blocked('Provide an absolute HTTP or HTTPS URL without credentials.');
+      }
+
+      key = JSON.stringify(parsed.data);
+      execute = () => executeNavigation({ ...parsed.data, commandId: id }, signal);
+    } else if ((command?.kind === 'act' || command?.kind === 'rotor') && safari) {
       const page = safari;
       const schema = command.kind === 'rotor' ? rotorCommandSchema : safariActionSchema;
       const parsed = schema.safeParse(command);
@@ -529,12 +544,14 @@ export async function openLocalSession(
     return runner.preview(safari, AbortSignal.any([signal, stop.signal]));
   }
 
-  const session: VoiceOverSession | VoiceOverApplicationSession = {
-    ...target,
-    ...(safari && { preview }),
+  const controls: VoiceOverSessionControls = {
     signal: stop.signal,
     capabilities: Object.freeze(
-      safari ? ['read', 'move', 'act', 'rotor', 'observe'] : ['read', 'move', 'observe', 'act'],
+      safari?.navigation
+        ? ['read', 'move', 'act', 'rotor', 'observe', 'navigate']
+        : safari
+          ? ['read', 'move', 'act', 'rotor', 'observe']
+          : ['read', 'move', 'observe', 'act'],
     ),
 
     async currentSpeech({ signal } = {}) {
@@ -572,6 +589,16 @@ export async function openLocalSession(
       return close('Closed by the caller.');
     },
   };
+
+  const session = safari
+    ? {
+        ...controls,
+        get url() {
+          return safari.href;
+        },
+        preview,
+      }
+    : { ...controls, ...target };
 
   return { session, close, lostFocus: () => (focusLost ? focusLostReason : undefined) };
 }

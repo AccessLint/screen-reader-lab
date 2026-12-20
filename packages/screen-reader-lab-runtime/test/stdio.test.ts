@@ -15,6 +15,7 @@ import { createGatewayLeases } from '../src/gateway-leases.ts';
 import { runStdio } from '../src/stdio.ts';
 
 function fixtureSession(target: string, close: VoiceOverSession['close']): VoiceOverSession {
+  let url = target;
   function run(request: {
     id: string;
     command: VoiceOverCommand;
@@ -70,16 +71,32 @@ function fixtureSession(target: string, close: VoiceOverSession['close']): Voice
       };
     }
 
+    if (command.kind === 'navigate') {
+      url = new URL('/confirmation', command.url).href;
+
+      return {
+        outcome: 'completed',
+        dispatch: 'sent',
+        url,
+        source: 'cursor-text',
+        speech: 'Order confirmed',
+        cursorText: 'Order confirmed',
+        lastPhrase: null,
+      };
+    }
+
     return { outcome: 'completed', dispatch: 'sent', speech: 'Fixture', source: 'cursor-text' };
   }
 
   return {
-    url: target,
+    get url() {
+      return url;
+    },
     async preview() {
       return '/9j/fixture';
     },
     signal: new AbortController().signal,
-    capabilities: ['read', 'move', 'act', 'rotor'],
+    capabilities: ['read', 'move', 'act', 'rotor', 'navigate', 'observe'],
     async currentSpeech() {
       return 'Fixture';
     },
@@ -221,6 +238,7 @@ test('stdio accepts a new URL per session and reserves the desktop until cleanup
     return reply._meta;
   };
   const initial = await widget();
+  assert.equal(initial.hostname, 'fixture.test');
   assert.equal(initial.watching, false);
   assert.equal(initial.frame, undefined);
   assert.deepEqual(initial.sample, {
@@ -232,7 +250,26 @@ test('stdio accepts a new URL per session and reserves the desktop until cleanup
   assert.equal((await widget()).frame, '/9j/fixture');
   assert.equal((await widget(false)).frame, undefined);
   assert.equal((await first.call('status', session)).idleExpiresAt, before.idleExpiresAt);
-  assert.deepEqual(opened.capabilities, ['read', 'move', 'act', 'rotor']);
+  assert.deepEqual(opened.capabilities, ['read', 'move', 'act', 'rotor', 'navigate']);
+  const navigation = await first.call('command', {
+    ...session,
+    commandId: 'navigate',
+    command: { kind: 'navigate', url: 'https://shop.fixture.test/receipt' },
+  });
+  assert.deepEqual(navigation, {
+    ...session,
+    commandId: 'navigate',
+    outcome: 'completed',
+    dispatch: 'sent',
+    url: 'https://shop.fixture.test/confirmation',
+    source: 'cursor-text',
+    speech: 'Order confirmed',
+    cursorText: 'Order confirmed',
+    lastPhrase: null,
+  });
+  const updated = await widget();
+  assert.equal(updated.hostname, 'shop.fixture.test');
+  assert.equal(updated.sample.cursorText, 'Order confirmed');
   for (const action of [
     'open',
     'next-list',
@@ -257,6 +294,11 @@ test('stdio accepts a new URL per session and reserves the desktop until cleanup
     { kind: 'act', action: 'return' },
     { kind: 'rotor', action: 'return' },
     { kind: 'rotor', action: 'open', text: 'extra' },
+    { kind: 'navigate' },
+    { kind: 'navigate', url: target, text: 'extra' },
+    { kind: 'navigate', url: '/relative' },
+    { kind: 'navigate', url: 'https://user:secret@fixture.test/' },
+    { kind: 'navigate', url: 'javascript:void(0)' },
     type,
     ...['', 'line\n', '\t', 'a'.repeat(1025), '\uE007'].map((text) => ({ ...type, text })),
   ]) {
