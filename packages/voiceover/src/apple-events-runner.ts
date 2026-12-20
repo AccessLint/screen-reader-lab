@@ -19,12 +19,18 @@ import { NavigationBlocked } from './safari-navigation';
 import type { createSafariTarget } from './safari-target';
 import {
   errorMessage,
+  type VoiceOverCommand,
   type VoiceOverCommandReceipt,
   type VoiceOverDirection,
   type VoiceOverWindow,
 } from './session';
 
-export type RunnerOperation = 'read' | 'scope' | VoiceOverDirection;
+export type RunnerOperation =
+  | 'read'
+  | 'scope'
+  | VoiceOverDirection
+  | (Extract<VoiceOverCommand, { kind: 'navigate' }> & { commandId: string });
+type SafariNavigation = ReturnType<typeof createSafariTarget>['navigation'];
 export type RunnerTarget =
   { kind: 'safari'; titleMarker: string } | { kind: 'application'; applicationId: string };
 
@@ -229,7 +235,7 @@ export function createAppleEventsRunner(
   const events = new EventEmitter();
   let target: RunnerTarget | undefined;
   let window: VoiceOverWindow | undefined;
-  let verifyPage: ((signal: AbortSignal) => Promise<void>) | undefined;
+  let navigation: SafariNavigation;
   let active: Promise<RunnerReply | ActResult> | undefined;
   let rotor: { id: number; dismiss: () => Promise<void> } | undefined;
 
@@ -281,11 +287,11 @@ export function createAppleEventsRunner(
   async function verify(signal: AbortSignal) {
     let candidate = await foreground(signal);
     if (
-      verifyPage &&
+      navigation &&
       candidate.processId === window?.processId &&
       candidate.windowTitle !== window.windowTitle
     ) {
-      await verifyPage(signal);
+      await navigation.verify(signal);
       candidate = await foreground(signal);
     }
 
@@ -299,10 +305,10 @@ export function createAppleEventsRunner(
   async function sample(targetArguments: string[], signal: AbortSignal) {
     const read = () => native(observer, ['sample', ...targetArguments], signal);
     const value = await read().catch(async (error) => {
-      if (!verifyPage || !nativeExit(error, foregroundLost)) {
+      if (!navigation || !nativeExit(error, foregroundLost)) {
         throw error;
       }
-      await verifyPage(signal);
+      await navigation.verify(signal);
       await verify(signal);
 
       return read();
@@ -506,7 +512,20 @@ export function createAppleEventsRunner(
   async function execute(operation: RunnerOperation, signal: AbortSignal): Promise<RunnerReply> {
     const input = inputDelivery(signal);
     try {
-      const target = await verify(signal);
+      let target = await verify(signal);
+      if (typeof operation === 'object') {
+        if (!navigation) {
+          throw new NavigationBlocked();
+        }
+        const page = await navigation.prepareNavigation(operation.url, operation.commandId, signal);
+        await navigation.verify(signal);
+        await verify(signal);
+        await input.send(page.send);
+        await page.confirm();
+        await navigation.verify(signal);
+        target = await verify(signal);
+      }
+
       if (operation === 'scope') {
         return { target };
       }
@@ -514,9 +533,9 @@ export function createAppleEventsRunner(
       const args = targetArguments(target);
       const before = await sample(args, signal);
       const beforeCursor = before.voiceOverCursor.trim() || null;
-      if (operation === 'read') {
+      if (operation === 'read' || typeof operation === 'object') {
         await verify(signal);
-        const lastPhrase = phraseMatchesCursor(before.phrase, beforeCursor, operation)
+        const lastPhrase = phraseMatchesCursor(before.phrase, beforeCursor, 'read')
           ? before.phrase
           : null;
 
@@ -566,14 +585,14 @@ export function createAppleEventsRunner(
       signal: AbortSignal;
       target: RunnerTarget;
       sessionDeadline: number;
-      verifyPage?: (signal: AbortSignal) => Promise<void>;
+      navigation?: SafariNavigation;
     }) {
       const lifetime = AbortSignal.timeout(
         Math.max(0, Math.floor(options.sessionDeadline - performance.now())),
       );
       const signal = AbortSignal.any([options.signal, lifetime]);
       target = options.target;
-      verifyPage = options.verifyPage;
+      navigation = options.navigation;
       events.emit('started');
       try {
         await once(events, 'ready', { signal });

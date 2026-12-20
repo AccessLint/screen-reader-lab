@@ -118,6 +118,7 @@
 
   function render(view) {
     const active = view.phase === "ready"
+    if (active && view.hostname) hostname = view.hostname
     watching = active && view.watching
     watch.hidden = !active
     setText(watch, watching ? "Stop preview" : "Watch live")

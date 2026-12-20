@@ -1,4 +1,8 @@
-export { validVoiceOverDomain, matchesVoiceOverDomains } from './safari-navigation';
+export {
+  validVoiceOverDomain,
+  matchesVoiceOverDomains,
+  parseVoiceOverWebUrl,
+} from './safari-navigation';
 export { createVoiceOverReservation } from './desktop-lock';
 export { appleEventsCommandSchema } from './commands';
 export type { VoiceOverDesktopCommand, VoiceOverRotorCommand } from './commands';
@@ -13,6 +17,7 @@ export {
   type VoiceOverCursorProgressSource,
   type VoiceOverDesktopCommandReceipt,
   type VoiceOverDirection,
+  type VoiceOverNavigationApproval,
   type VoiceOverApplicationSession,
   type VoiceOverBackend,
   type VoiceOverSession,

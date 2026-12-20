@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import * as z from 'zod';
 
 import type { createDesktopJournal } from './desktop-lock';
-import { createSiteNavigation } from './safari-navigation';
+import { createPageNavigation } from './safari-navigation';
 import type { VoiceOverSessionOptions } from './session';
 
 type SafariJournal = Pick<
@@ -91,15 +91,7 @@ export function createSafariTarget(
 ) {
   const marker = `AccessLint VoiceOver ${randomUUID()}`;
   const start = new URL(url);
-  const site =
-    navigation === 'same-site' || typeof navigation === 'object'
-      ? createSiteNavigation(
-          start,
-          marker,
-          (method, path, signal, body) => request(method, sessionPath + path, signal, body),
-          typeof navigation === 'object' ? navigation.domains : undefined,
-        )
-      : undefined;
+  const page = createPageNavigation(start, marker, pageRequest, navigation);
   let endpoint: string;
   let driver: ChildProcess | undefined;
   let exited: Promise<void> | undefined;
@@ -107,7 +99,6 @@ export function createSafariTarget(
   let sessionPath: string | undefined;
   let sessionRequested = false;
   let sessionRejected = false;
-  let marked = false;
   let windowHandle: string;
 
   async function request(
@@ -141,36 +132,29 @@ export function createSafariTarget(
     return handlesSchema.parse(await request('GET', `${sessionPath}/window/handles`, signal));
   }
 
-  async function verify(signal?: AbortSignal) {
+  function pageRequest(method: string, path: string, signal?: AbortSignal, body?: object) {
+    const timeout = method === 'POST' && path === '/url' ? 30_000 : requestTimeoutMs;
+
+    return request(method, sessionPath + path, signal, body, timeout);
+  }
+
+  async function verifyWindow(signal?: AbortSignal) {
     const windows = await windowHandles(signal);
     if (windows.length !== 1 || windows[0] !== windowHandle) {
       throw new Error(
         'The original Safari WebDriver page is no longer the only open automation page.',
       );
     }
+  }
 
-    if (site) {
-      return site.verify(signal);
-    }
-
-    const current = z.string().parse(await request('GET', `${sessionPath}/url`, signal));
-    if (new URL(current).href !== start.href) {
-      throw new Error('Safari navigated away from the configured VoiceOver test URL.');
-    }
-
-    if (marked) {
-      const title = await request('POST', `${sessionPath}/execute/sync`, signal, {
-        script: 'return document.title;',
-        args: [],
-      });
-      if (title !== marker) {
-        throw new Error('The original Safari automation window lost its VoiceOver marker.');
-      }
-    }
+  async function verify(signal?: AbortSignal) {
+    await verifyWindow(signal);
+    await page.verify(signal);
   }
 
   return {
     async identify(signal: AbortSignal) {
+      await page.approveStart(signal);
       const port = await availablePort();
       endpoint = `http://127.0.0.1:${port}`;
       signal.throwIfAborted();
@@ -231,26 +215,25 @@ export function createSafariTarget(
       await request('POST', `${sessionPath}/timeouts`, signal, { pageLoad: 25_000 });
       signal.throwIfAborted();
       // Wait for an in-flight navigation before sending Delete Session to the driver.
-      await request('POST', `${sessionPath}/url`, undefined, { url }, 30_000);
+      await pageRequest('POST', '/url', undefined, { url });
       signal.throwIfAborted();
       windowHandle = z
         .string()
         .min(1)
         .parse(await request('GET', `${sessionPath}/window`, signal));
-      await verify(signal);
-      if (site) {
-        return marker;
-      }
-      await request('POST', `${sessionPath}/execute/sync`, signal, {
-        script: 'document.title = arguments[0];',
-        args: [marker],
-      });
-      marked = true;
+      await verifyWindow(signal);
+      await page.identify(signal);
 
       return marker;
     },
 
     verify,
+
+    get href() {
+      return page.href;
+    },
+
+    navigation: page.prepareNavigation && { prepareNavigation: page.prepareNavigation, verify },
 
     async prepareText(text: string, signal: AbortSignal) {
       const field = textFieldSchema.parse(
@@ -267,7 +250,7 @@ export function createSafariTarget(
             }
             return field instanceof HTMLTextAreaElement || field.isContentEditable ? field : null;
           `,
-          args: [site?.href ?? start.href, marker],
+          args: [page.href, marker],
         }),
       );
       if (!field) {

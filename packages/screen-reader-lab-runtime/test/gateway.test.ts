@@ -38,7 +38,7 @@ test('an OAuth caller opens, reads, and closes its hosted VoiceOver session over
     const session: VoiceOverSession = {
       url: url.href,
       signal: lifecycle.signal,
-      capabilities: ['read', 'move'],
+      capabilities: navigation === 'exact-url' ? ['read', 'move'] : ['read', 'move', 'navigate'],
       async currentSpeech() {
         throw new Error('Use a command receipt.');
       },
@@ -60,13 +60,15 @@ test('an OAuth caller opens, reads, and closes its hosted VoiceOver session over
           return prior;
         }
         calls.push(command.kind);
+        const move = command.kind === 'move';
         const receipt = {
           outcome: 'completed',
           dispatch: 'sent',
-          source: command.kind === 'read' ? 'cursor-text' : 'move-announcement',
-          speech: command.kind === 'read' ? 'Example heading level 1' : 'visited link Example',
-          cursorText: command.kind === 'read' ? 'Example heading level 1' : 'Example visited link',
-          lastPhrase: command.kind === 'read' ? 'heading level 1 Example' : 'visited link Example',
+          ...(command.kind === 'navigate' && { url: command.url }),
+          source: move ? 'move-announcement' : 'cursor-text',
+          speech: move ? 'visited link Example' : 'Example heading level 1',
+          cursorText: move ? 'Example visited link' : 'Example heading level 1',
+          lastPhrase: move ? 'visited link Example' : 'heading level 1 Example',
         } as const;
         receipts.set(id, receipt);
 
@@ -215,6 +217,15 @@ test('an OAuth caller opens, reads, and closes its hosted VoiceOver session over
   assert.equal(unsupported.dispatch, 'not-sent');
   const rotor = { ...session, commandId: 'rotor', command: { kind: 'rotor', action: 'open' } };
   assert.equal((await owner('voiceover_session_command', rotor)).dispatch, 'not-sent');
+  const navigate = {
+    ...session,
+    commandId: 'navigate',
+    command: { kind: 'navigate', url: 'https://shop.example.org/cart' },
+  };
+  assert.deepEqual(opened.capabilities, ['read', 'move']);
+  const pinned = await owner('voiceover_session_command', navigate);
+  assert.equal(pinned.outcome, 'blocked');
+  assert.equal(pinned.dispatch, 'not-sent');
   const read = { ...session, commandId: 'read', command: { kind: 'read' } };
   assert.equal((await other('voiceover_session_command', read)).outcome, 'missing');
   const item = await owner('voiceover_session_command', read);
@@ -250,13 +261,20 @@ test('an OAuth caller opens, reads, and closes its hosted VoiceOver session over
       const reopened = await next('voiceover_session_open', { url: target });
       assert.equal(reopened.outcome, 'opened');
       assert.deepEqual(navigations, ['exact-url', { domains }]);
+      assert.deepEqual(reopened.capabilities, ['read', 'move', 'navigate']);
+      const request = { ...navigate, sessionId: reopened.sessionId };
+      assert.equal((await other('voiceover_session_command', request)).outcome, 'missing');
+      const result = await next('voiceover_session_command', request);
+      assert.equal(result.outcome, 'completed');
+      assert.equal(result.url, request.command.url);
+      assert.deepEqual(await next('voiceover_session_command', request), result);
       endDesktopSession?.();
       for (let retry = 0; retry < 50; retry++) {
         const status = await owner('voiceover_session_status', { sessionId: reopened.sessionId });
         if (status.phase === 'closed') {
           assert.deepEqual(status.cleanup, closed.cleanup);
           assert.deepEqual(await readdir(stateDirectory), []);
-          assert.deepEqual(calls, ['open', 'read', 'move', 'close', 'open', 'close']);
+          assert.deepEqual(calls, ['open', 'read', 'move', 'close', 'open', 'navigate', 'close']);
 
           return;
         }

@@ -74,7 +74,7 @@ export function createSessionServer(handlers: {
     'voiceover_session_command',
     {
       description:
-        'Read or move the VoiceOver cursor. With the rotor capability, open the rotor on a web item, browse lists and items, then select to jump or cancel to dismiss. With act, use vo-activate on the current web item or type-test-text to enter printable ASCII test data in the focused field. Never enter secrets. Activation can submit forms. Local sessions allow navigation within the starting domain and its subdomains. Other domains are blocked. Hosted sessions follow the approved website rules. Pinned sessions require the exact URL. cursorText identifies the item. lastPhrase may be null. Retry only with the same command ID and payload.',
+        'Read or move the VoiceOver cursor. With the navigate capability, load an approved HTTP or HTTPS URL in the same Safari tab. The receipt includes the final URL. Local sessions stay on the starting site. Hosted sessions follow the approved website rules. Pinned sessions require the exact URL. With rotor, open the rotor on a web item, browse lists and items, then select to jump or cancel to dismiss. With act, use vo-activate on the current web item or type-test-text to enter printable ASCII test data in the focused field. Never enter secrets. Activation can submit forms. cursorText identifies the item. lastPhrase may be null. Retry only with the same command ID and payload.',
       inputSchema: commandInput,
       annotations: { readOnlyHint: false, openWorldHint: true, destructiveHint: true },
     },

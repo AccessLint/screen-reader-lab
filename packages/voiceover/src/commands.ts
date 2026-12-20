@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseVoiceOverWebUrl } from './safari-navigation';
 
 export const directions = ['forward', 'backward', 'in', 'out'] as const;
 export const applicationIdSchema = z
@@ -71,7 +72,12 @@ export const voiceOverActionInput = z.strictObject({
     ),
 });
 
-export const navigationCommandSchema = z.discriminatedUnion('kind', [
+export const navigateCommandSchema = z.strictObject({
+  kind: z.literal('navigate'),
+  url: z.string().min(1).max(8192).refine(parseVoiceOverWebUrl),
+});
+
+export const cursorCommandSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('read') }),
   z.strictObject({ kind: z.literal('move'), direction: z.enum(directions) }),
 ]);
@@ -103,7 +109,8 @@ export const rotorCommandSchema = z.strictObject({
 export type VoiceOverRotorCommand = z.infer<typeof rotorCommandSchema>;
 
 export const appleEventsCommandSchema = z.union([
-  ...navigationCommandSchema.options,
+  ...cursorCommandSchema.options,
+  navigateCommandSchema,
   ...appleEventsActionSchema.options,
   rotorCommandSchema,
 ]);

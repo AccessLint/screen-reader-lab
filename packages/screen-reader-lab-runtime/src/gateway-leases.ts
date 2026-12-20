@@ -276,9 +276,14 @@ export function createGatewayLeases(
         sessionView: true,
         phase: 'ready',
         sessionId: lease.id,
-        url: target.href,
+        url: session.url,
         capabilities: session.capabilities.filter(
-          (kind) => kind === 'read' || kind === 'move' || kind === 'act' || kind === 'rotor',
+          (kind) =>
+            kind === 'read' ||
+            kind === 'move' ||
+            kind === 'act' ||
+            kind === 'rotor' ||
+            kind === 'navigate',
         ),
         expiresAt: lease.expiresAt,
         idleExpiresAt: lease.idleUntil,
@@ -334,6 +339,7 @@ export function createGatewayLeases(
         const output = {
           ...receipt,
           ...(reply.outcome === 'blocked' && { reason: reply.reason }),
+          ...(command.kind === 'navigate' && reply.outcome === 'completed' && { url: reply.url }),
           ...(action && { action: reply.action }),
           ...(action && reply.rotorOpen !== undefined && { rotorOpen: reply.rotorOpen }),
           speech: 'speech' in reply ? reply.speech : undefined,
@@ -376,7 +382,9 @@ export function createGatewayLeases(
       }
       const snapshot = await lease.view.read(lease.session, signal, enabled);
 
-      return closing() ? { phase: 'closing', watching: false } : snapshot;
+      return closing()
+        ? { phase: 'closing', watching: false }
+        : { ...snapshot, hostname: new URL(lease.session.url).hostname };
     },
 
     status(principal: string, id: string) {

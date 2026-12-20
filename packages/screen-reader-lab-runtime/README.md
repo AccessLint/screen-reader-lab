@@ -61,7 +61,9 @@ Start a new chat. Use any HTTP or HTTPS URL the VM can reach.
 
 > Open https://example.com/ with VoiceOver. Read the current item, move forward once, and tell me what VoiceOver says at each step. Close the session and confirm cleanup.
 
-After cleanup, you can test another URL or run `./scripts/screen-reader-lab local stop`.
+If the opened session lists `navigate` in `capabilities`, you can change pages in the same Safari tab. Call `voiceover_session_command` with the same `sessionId`, a fresh `commandId` and `command` set to `{"kind":"navigate","url":"https://example.com/contact"}`. A completed command returns the final URL and the current VoiceOver cursor text.
+
+Local sessions can visit pages on the starting site, including sibling subdomains. Paired Macs follow the approved domain rules. Sessions pinned to one URL stay on that page. After cleanup, you can start a new session or run `./scripts/screen-reader-lab local stop`.
 
 ### Test a development server on your Mac
 
