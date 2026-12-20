@@ -32,7 +32,7 @@ Completed Apple Events reads and moves expose both `cursorText` and `lastPhrase`
 - A read returns `cursorText` as `speech` with source `cursor-text`. A matching `lastPhrase` may predate the read.
 - A move returns `lastPhrase` as `speech` with source `move-announcement`. If no fresh phrase matches a cursor change, both are `null`. The receipt still includes the final `cursorText` when available.
 
-Safari URL sessions accept two `act` commands. Use `{ kind: 'act', action: 'vo-activate' }` to perform the default action under the VoiceOver cursor. The observer checks that the center of the cursor is over web content in the marked window. Use `{ kind: 'act', action: 'type-test-text', text: 'Ada' }` to send printable ASCII test data to the focused editable field through Safari WebDriver. The receipt includes the baseline and the sample after input. Never use credentials or other sensitive data.
+Safari URL sessions accept two `act` commands. Use `{ kind: 'act', action: 'vo-activate' }` to perform the default action under the VoiceOver cursor. The observer checks that the center of the cursor is over web content in the verified window. Use `{ kind: 'act', action: 'type-test-text', text: 'Ada' }` to send printable ASCII test data to the focused editable field through Safari WebDriver. The receipt includes the baseline and the sample after input. Never use credentials or other sensitive data.
 
 Safari URL sessions stay on the exact starting URL by default. Pass `navigation: 'same-site'` to allow other pages on the same registrable domain, including sibling subdomains. A navigation outside that domain returns `blocked` and leaves the session open. Keep the automation window in front. For agent-driven tests in a local VM, see [Screen Reader Lab](../screen-reader-lab-runtime/README.md#install-the-plugin). You can also [connect a Mac through AccessLint](../screen-reader-lab-runtime/README.md#use-the-hosted-mcp).
 
@@ -55,6 +55,14 @@ console.log(speech);
 `currentSpeech()` returns the text under the VoiceOver cursor. `move(direction)` moves the cursor `forward`, `backward`, `in`, or `out` and samples the response. Either method can return `null`. Use `session.run()` to inspect cursor text when a move yields no matching announcement. Both methods accept `{ signal }` for command cancellation and throw a `VoiceOverCommandError` with a `receipt` when a command is blocked or interrupted.
 
 For test runner integrations, see the [Playwright](../voiceover-playwright/README.md) and [Vitest](../voiceover-vitest/README.md) fixtures.
+
+### Preserve page titles in an isolated VM
+
+Pass `{ isolated: true }` to `openVoiceOver()` or `withVoiceOver()` for a Safari URL when the session has exclusive use of the VM. Leave Safari's automation window as the only visible Safari window. The SDK keeps the page's original title and accepts title changes during loading and navigation.
+
+`session.window()` returns the Safari process ID and a numeric `windowId`. The observer checks those IDs before input and preview capture. WebDriver checks the original window handle, page focus and URL policy. A different foreground window, an ambiguous window match or a modal sheet interrupts the session.
+
+On shared desktops, omit `isolated`. The SDK uses a unique page title to locate the automation window among other Safari windows.
 
 ### Change pages in Safari
 

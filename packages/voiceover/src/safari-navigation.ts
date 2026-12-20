@@ -83,7 +83,7 @@ function navigationGuard() {
     })(suffixes);
     const matches = (${matchesVoiceOverDomains.toString()});
     const destination = (${siteDestination.toString()});
-    const state = { blocked: false };
+    const state = { blocked: false, page: document };
     window[marker] = state;
     const check = (event, href, upgrade) => {
       const requested = URL.parse(href, document.baseURI);
@@ -121,14 +121,18 @@ function navigationGuard() {
   `;
 }
 
-function markPage(install = "return 'unmarked';") {
+function markPage(isolated: boolean, install = "return 'unmarked';") {
   return `
     const [expected, marker, domain, domains] = arguments;
     if (location.href !== expected) return 'changed';
     if (!window[marker]) {
       ${install}
     }
-    if (document.title !== marker) document.title = marker;
+    ${
+      isolated
+        ? "if (window[marker].page !== document || !document.hasFocus()) return 'unfocused';"
+        : 'if (document.title !== marker) document.title = marker;'
+    }
     if (window[marker].blocked) {
       window[marker].blocked = false;
       return 'blocked';
@@ -149,12 +153,14 @@ export function createPageNavigation(
   marker: string,
   request: Request,
   policy: NonNullable<VoiceOverSessionOptions['navigation']>,
+  isolated = false,
 ) {
   if (policy === 'same-site' || (typeof policy === 'object' && 'domains' in policy)) {
     return createSiteNavigation(
       start,
       marker,
       request,
+      isolated,
       policy === 'same-site' ? undefined : policy.domains,
     );
   }
@@ -189,11 +195,16 @@ export function createPageNavigation(
     if ((await currentUrl(signal)) !== expected) {
       throw new Error('Safari navigated away from the configured VoiceOver test URL.');
     }
-    const title = await request('POST', '/execute/sync', signal, {
-      script: 'return document.title;',
-      args: [],
+    const verified = await request('POST', '/execute/sync', signal, {
+      script: isolated
+        ? 'return location.href === arguments[0] && document.hasFocus() && window[arguments[1]]?.page === document;'
+        : 'return document.title === arguments[1];',
+      args: [expected, marker],
     });
-    if (title !== marker) {
+    if (verified !== true) {
+      if (isolated) {
+        throw new Error('The original Safari document changed or lost focus.');
+      }
       throw new Error('The original Safari automation window lost its VoiceOver marker.');
     }
   }
@@ -210,7 +221,7 @@ export function createPageNavigation(
     const result = await request('POST', '/execute/sync', signal, {
       script: `
         if (location.href !== arguments[0]) return 'changed';
-        document.title = arguments[1];
+        ${isolated ? 'window[arguments[1]] = { page: document };' : 'document.title = arguments[1];'}
         return 'ready';
       `,
       args: [landing, marker],
@@ -252,6 +263,7 @@ function createSiteNavigation(
   requested: URL,
   marker: string,
   request: Request,
+  isolated: boolean,
   rules?: readonly string[],
 ) {
   const domains = rules && [...rules];
@@ -264,7 +276,8 @@ function createSiteNavigation(
     throw new NavigationBlocked();
   }
   const domain = getDomain(start.hostname, { allowPrivateDomains: true }) ?? start.hostname;
-  const install = markPage(navigationGuard());
+  const install = markPage(isolated, navigationGuard());
+  const check = markPage(isolated);
   let lastAllowed: string | undefined;
 
   function allowed(value: unknown): value is string {
@@ -323,13 +336,17 @@ function createSiteNavigation(
             script,
             args: [current, marker, domain, domains ?? null],
           });
-        let result = await mark(blocked || current !== lastAllowed ? install : markPage());
+        let result = await mark(blocked || current !== lastAllowed ? install : check);
         if (result === 'unmarked') {
           result = await mark(install);
         }
 
         if (result === 'changed') {
           continue;
+        }
+
+        if (result === 'unfocused') {
+          throw new Error('The original Safari document changed or lost focus.');
         }
 
         if (result !== 'ready' && result !== 'blocked') {

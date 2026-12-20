@@ -32,11 +32,21 @@ private enum ObserveVoiceOver {
     private static let missingValue: OSType = 0x6D73_6E67
     private static let invalidArguments = ObservationError(message: "Invalid observer arguments.")
 
-    private static func targetPID(_ value: String, _ title: String) throws -> pid_t {
-        guard let pid = pid_t(value), pid > 0, String(pid) == value, !title.isEmpty else {
-            throw invalidArguments
+    private static func target(
+        _ value: String, _ reference: String, isolated: Bool, application: String? = nil
+    ) throws -> ForegroundWindow {
+        guard let pid = pid_t(value), pid > 0, String(pid) == value, !reference.isEmpty
+        else { throw invalidArguments }
+        if isolated {
+            guard application == nil, let id = CGWindowID(reference), id != kCGNullWindowID,
+                String(id) == reference
+            else { throw invalidArguments }
+            return ForegroundWindow(
+                bundleId: "com.apple.Safari", processId: pid, windowTitle: "", windowId: id)
         }
-        return pid
+        return ForegroundWindow(
+            bundleId: try bundleID(application), processId: pid, windowTitle: reference,
+            windowId: nil)
     }
 
     private static func bundleID(_ value: String?) throws -> String {
@@ -58,9 +68,16 @@ private enum ObserveVoiceOver {
         var arguments = Array(CommandLine.arguments.dropFirst())
         let reply = arguments.first == "--reply"
         if reply { arguments.removeFirst() }
+        let isolated = arguments.first == "--isolated"
+        if isolated { arguments.removeFirst() }
         var output = Data()
         var code: Int32 = 0
         do {
+            if isolated {
+                guard let operation = arguments.first,
+                    ["sample", "move", "activate", "rotor", "preview"].contains(operation)
+                else { throw invalidArguments }
+            }
             switch arguments.first {
             case "verify":
                 guard arguments.count == 1 else { throw invalidArguments }
@@ -89,51 +106,52 @@ private enum ObserveVoiceOver {
                 }
             case "preview":
                 guard (3...4).contains(arguments.count) else { throw invalidArguments }
-                let processId = try targetPID(arguments[1], arguments[2])
+                let window = try target(arguments[1], arguments[2], isolated: isolated)
                 let menu = arguments.count == 4 ? try rotorWindow(arguments[3]) : nil
-                output = try await preview(processId, arguments[2], menu, reply: reply)
-            case "window":
-                guard arguments.count <= 2 else { throw invalidArguments }
+                output = try await preview(window, menu, reply: reply)
+            case "window", "window-isolated":
+                let isolatedWindow = arguments.first == "window-isolated"
+                guard arguments.count <= (isolatedWindow ? 1 : 2) else { throw invalidArguments }
                 let bundleId = try bundleID(arguments.dropFirst().first)
-                let window = try VoiceOverDesktop.foregroundWindow(bundleId: bundleId)
+                let (window, _) = try VoiceOverDesktop.foregroundWindow(
+                    bundleId: bundleId, isolated: isolatedWindow)
                 output = try JSONEncoder().encode(window)
             case "sample":
                 guard (3...4).contains(arguments.count) else { throw invalidArguments }
-                let processId = try targetPID(arguments[1], arguments[2])
-                let bundleId = try bundleID(arguments.dropFirst(3).first)
+                let window = try target(
+                    arguments[1], arguments[2], isolated: isolated,
+                    application: arguments.dropFirst(3).first)
                 let events = try voiceOverEvents()
-                try VoiceOverDesktop.verifyWindow(processId, arguments[2], bundleId: bundleId)
+                try VoiceOverDesktop.verifyWindow(window)
                 let sample = try observe(events)
-                try VoiceOverDesktop.verifyWindow(processId, arguments[2], bundleId: bundleId)
+                try VoiceOverDesktop.verifyWindow(window)
                 output = try JSONEncoder().encode(sample)
             case "move":
                 guard (4...5).contains(arguments.count),
                     let command = VoiceOverCursorCommand(rawValue: arguments[1]),
                     command != .activate
                 else { throw invalidArguments }
-                let processId = try targetPID(arguments[2], arguments[3])
-                let bundleId = try bundleID(arguments.dropFirst(4).first)
-                try send(
-                    command, processId: processId, title: arguments[3], reply: reply,
-                    bundleId: bundleId)
+                let window = try target(
+                    arguments[2], arguments[3], isolated: isolated,
+                    application: arguments.dropFirst(4).first)
+                try send(command, window: window, reply: reply)
             case "activate":
                 guard arguments.count == 3 else { throw invalidArguments }
-                let processId = try targetPID(arguments[1], arguments[2])
-                try send(.activate, processId: processId, title: arguments[2], reply: reply)
+                let window = try target(arguments[1], arguments[2], isolated: isolated)
+                try send(.activate, window: window, reply: reply)
             case "rotor":
                 guard arguments.count == 5,
                     let command = VoiceOverRotor(rawValue: arguments[1])
                 else { throw invalidArguments }
-                let title = arguments[3]
-                let processId = try targetPID(arguments[2], title)
-                let window = try rotorWindow(arguments[4], opening: command == .open)
+                let window = try target(arguments[2], arguments[3], isolated: isolated)
+                let menuId = try rotorWindow(arguments[4], opening: command == .open)
                 let events = try voiceOverEvents()
-                try VoiceOverDesktop.verifyWindow(processId, title)
+                let focused = try VoiceOverDesktop.verifyWindow(window)
                 if command != .cancel {
-                    try VoiceOverDesktop.requireWebItem(events, in: processId, title: title)
+                    try VoiceOverDesktop.requireWebItem(events, in: window, focused: focused)
                 }
-                let menu = try await command.send(window: window) {
-                    try VoiceOverDesktop.verifyWindow(processId, title)
+                let menu = try await command.send(window: menuId) {
+                    try VoiceOverDesktop.verifyWindow(window)
                     try verifyRequest(reply)
                 }
                 output = try JSONEncoder().encode(menu)
@@ -158,16 +176,17 @@ private enum ObserveVoiceOver {
         exit(code)
     }
 
-    private static func preview(
-        _ processId: pid_t, _ title: String, _ menu: CGWindowID?, reply: Bool
-    ) async throws -> Data {
+    private static func preview(_ window: ForegroundWindow, _ menu: CGWindowID?, reply: Bool)
+        async throws -> Data
+    {
         try verifyRequest(reply)
-        try VoiceOverDesktop.verifyWindow(processId, title)
+        try VoiceOverDesktop.verifyWindow(window)
         guard CGPreflightScreenCaptureAccess() else { return Data() }
         let content = try await SCShareableContent.excludingDesktopWindows(
             true, onScreenWindowsOnly: true)
         let matches = content.windows.filter {
-            $0.owningApplication?.processID == processId && $0.title == title && $0.windowLayer == 0
+            $0.owningApplication?.processID == window.processId && $0.windowLayer == 0
+                && window.matches(title: $0.title, id: $0.windowID)
         }
         guard matches.count == 1, let browser = matches.first,
             let display = content.displays.first(where: { $0.frame.intersects(browser.frame) })
@@ -190,12 +209,12 @@ private enum ObserveVoiceOver {
         configuration.capturesAudio = false
         configuration.ignoreShadowsDisplay = true
         configuration.includeChildWindows = false
-        try VoiceOverDesktop.verifyWindow(processId, title)
+        try VoiceOverDesktop.verifyWindow(window)
         try verifyRequest(reply)
         let image = try await SCScreenshotManager.captureImage(
             contentFilter: filter, configuration: configuration)
         try verifyRequest(reply)
-        try VoiceOverDesktop.verifyWindow(processId, title)
+        try VoiceOverDesktop.verifyWindow(window)
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
             let jpeg = CIContext().jpegRepresentation(
                 of: CIImage(cgImage: image), colorSpace: space,
@@ -207,14 +226,13 @@ private enum ObserveVoiceOver {
     }
 
     private static func send(
-        _ command: VoiceOverCursorCommand, processId: pid_t, title: String, reply: Bool,
-        bundleId: String = "com.apple.Safari"
+        _ command: VoiceOverCursorCommand, window: ForegroundWindow, reply: Bool
     ) throws {
         let events = try voiceOverEvents()
-        try VoiceOverDesktop.verifyWindow(processId, title, bundleId: bundleId)
+        let focused = try VoiceOverDesktop.verifyWindow(window)
         if command == .activate {
-            try VoiceOverDesktop.requireWebItem(events, in: processId, title: title)
-            try VoiceOverDesktop.verifyWindow(processId, title)
+            try VoiceOverDesktop.requireWebItem(events, in: window, focused: focused)
+            try VoiceOverDesktop.verifyWindow(window)
         }
         try verifyRequest(reply)
         try command.send()

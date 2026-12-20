@@ -19,6 +19,7 @@ import { NavigationBlocked } from './safari-navigation';
 import type { createSafariTarget } from './safari-target';
 import {
   errorMessage,
+  sameWindow,
   type VoiceOverCommand,
   type VoiceOverCommandReceipt,
   type VoiceOverDirection,
@@ -32,7 +33,7 @@ export type RunnerOperation =
   | (Extract<VoiceOverCommand, { kind: 'navigate' }> & { commandId: string });
 type SafariNavigation = ReturnType<typeof createSafariTarget>['navigation'];
 export type RunnerTarget =
-  { kind: 'safari'; titleMarker: string } | { kind: 'application'; applicationId: string };
+  { kind: 'safari'; titleMarker: string | null } | { kind: 'application'; applicationId: string };
 
 type RunnerReply = {
   speech?: string;
@@ -55,6 +56,10 @@ const foregroundWindow = z.object({
   bundleId: applicationIdSchema,
   processId: z.int().positive(),
   windowTitle: z.string().min(1),
+});
+const isolatedWindow = foregroundWindow.extend({
+  windowId: z.uint32().positive(),
+  windowTitle: z.string(),
 });
 
 class FocusLost extends Error {}
@@ -111,7 +116,7 @@ async function runObserver(app: string, args: string[], signal?: AbortSignal, ti
   const reply = join(directory, 'reply');
   let pipe: Awaited<ReturnType<typeof open>> | undefined;
   try {
-    if (args[0] === 'preview') {
+    if (args[args[0] === '--isolated' ? 1 : 0] === 'preview') {
       await runNative('/usr/bin/mkfifo', ['-m', '600', reply], stop);
       pipe = await open(reply, constants.O_RDWR | constants.O_NONBLOCK);
     } else {
@@ -239,8 +244,16 @@ export function createAppleEventsRunner(
   let active: Promise<RunnerReply | ActResult> | undefined;
   let rotor: { id: number; dismiss: () => Promise<void> } | undefined;
 
+  function isolatedSafari() {
+    return target?.kind === 'safari' && target.titleMarker === null;
+  }
+
+  function invoke(args: string[], signal?: AbortSignal) {
+    return native(observer, isolatedSafari() ? ['--isolated', ...args] : args, signal);
+  }
+
   function targetArguments(window: VoiceOverWindow) {
-    const args = [String(window.processId), window.windowTitle];
+    const args = [String(window.processId), String(window.windowId ?? window.windowTitle)];
     if (target?.kind === 'application') {
       args.push(target.applicationId);
     }
@@ -248,11 +261,13 @@ export function createAppleEventsRunner(
     return args;
   }
 
-  async function foreground(signal: AbortSignal) {
+  async function foreground(signal: AbortSignal): Promise<VoiceOverWindow> {
     try {
       const app = target?.kind === 'application' ? target.applicationId : undefined;
-      const args = app ? ['window', app] : ['window'];
-      const candidate = foregroundWindow.parse(JSON.parse(await native(observer, args, signal)));
+      const isolated = isolatedSafari();
+      const args = app ? ['window', app] : [isolated ? 'window-isolated' : 'window'];
+      const schema = isolated ? isolatedWindow : foregroundWindow;
+      const candidate = schema.parse(JSON.parse(await native(observer, args, signal)));
       if (candidate.bundleId !== (app ?? 'com.apple.Safari')) {
         throw new FocusLost('The target application is no longer in front.');
       }
@@ -266,12 +281,12 @@ export function createAppleEventsRunner(
     }
   }
 
-  async function match(title: string, signal: AbortSignal) {
+  async function match(title: string | null, signal: AbortSignal) {
     const deadline = performance.now() + 10_000;
     do {
       try {
         const candidate = await foreground(signal);
-        if (candidate.windowTitle === title) {
+        if (title === null || candidate.windowTitle === title) {
           return candidate;
         }
       } catch (error) {
@@ -281,13 +296,14 @@ export function createAppleEventsRunner(
       }
       await delay(150, undefined, { signal });
     } while (performance.now() < deadline);
-    throw new Error('Could not identify the marked Safari automation window in the foreground.');
+    throw new Error('Could not identify the Safari automation window in the foreground.');
   }
 
   async function verify(signal: AbortSignal) {
     let candidate = await foreground(signal);
     if (
       navigation &&
+      !isolatedSafari() &&
       candidate.processId === window?.processId &&
       candidate.windowTitle !== window.windowTitle
     ) {
@@ -295,7 +311,7 @@ export function createAppleEventsRunner(
       candidate = await foreground(signal);
     }
 
-    if (candidate.processId !== window?.processId || candidate.windowTitle !== window.windowTitle) {
+    if (!window || !sameWindow(window, candidate)) {
       throw new FocusLost('The foreground window changed.');
     }
 
@@ -303,9 +319,9 @@ export function createAppleEventsRunner(
   }
 
   async function sample(targetArguments: string[], signal: AbortSignal) {
-    const read = () => native(observer, ['sample', ...targetArguments], signal);
+    const read = () => invoke(['sample', ...targetArguments], signal);
     const value = await read().catch(async (error) => {
-      if (!navigation || !nativeExit(error, foregroundLost)) {
+      if (isolatedSafari() || !navigation || !nativeExit(error, foregroundLost)) {
         throw error;
       }
       await navigation.verify(signal);
@@ -361,7 +377,7 @@ export function createAppleEventsRunner(
     page: Pick<ReturnType<typeof createSafariTarget>, 'verify'>,
   ) {
     const send = async (operation: VoiceOverRotorCommand['action'], id: number) => {
-      const reply = await native(observer, ['rotor', operation, ...targetArguments, String(id)]);
+      const reply = await invoke(['rotor', operation, ...targetArguments, String(id)]);
 
       return rotorWindow.parse(JSON.parse(reply));
     };
@@ -417,7 +433,7 @@ export function createAppleEventsRunner(
         command.kind === 'rotor'
           ? () => sendRotor(command.action, args, page)
           : command.action === 'vo-activate'
-            ? () => native(observer, ['activate', ...args])
+            ? () => invoke(['activate', ...args])
             : await page.prepareText(command.text, signal);
       if (!send) {
         return {
@@ -427,6 +443,9 @@ export function createAppleEventsRunner(
         };
       }
 
+      if (command.kind === 'act' && command.action === 'type-test-text' && isolatedSafari()) {
+        await verify(signal);
+      }
       await input.send(send);
       const samples: Observation[] = [];
       const observationMs = command.kind === 'act' ? command.observationMs : undefined;
@@ -545,7 +564,7 @@ export function createAppleEventsRunner(
         };
       }
 
-      await input.send(() => native(observer, ['move', operation, ...args]));
+      await input.send(() => invoke(['move', operation, ...args]));
       signal.throwIfAborted();
       let cursorText: string | null = null;
       let lastPhrase: string | null = null;
@@ -663,14 +682,8 @@ export function createAppleEventsRunner(
       }
       await page.verify(signal);
       signal.throwIfAborted();
-      const frame = await native(
-        observer,
-        [
-          'preview',
-          String(window.processId),
-          window.windowTitle,
-          ...(rotor ? [String(rotor.id)] : []),
-        ],
+      const frame = await invoke(
+        ['preview', ...targetArguments(window), ...(rotor ? [String(rotor.id)] : [])],
         signal,
       );
       await page.verify(signal);
