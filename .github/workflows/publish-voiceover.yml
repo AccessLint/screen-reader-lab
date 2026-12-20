@@ -56,9 +56,15 @@ jobs:
         working-directory: packages/voiceover
         shell: bash
         run: |
+          set +vx
           set -o pipefail
-          if ! npm stage publish . --access public --provenance --logs-max=0 2>/dev/null |
-            sed -nE '/^\+ @accesslint\/voiceover@[0-9]+\.[0-9]+\.[0-9]+ \(staged( with id [a-zA-Z0-9_-]+)?\)$/p'; then
+          if ! npm stage publish . --access public --provenance --logs-max=0 --no-color 2>&1 |
+            awk '
+              /^npm error code (E[45][0-9][0-9]|ENEEDAUTH|EOTP|EUSAGE|ETIMEDOUT|ENOTFOUND|ECONNRESET|EINTEGRITY|EPUBLISHCONFLICT)$/ { print "npm error code " $4 }
+              /^npm error .*provenance/ { print "npm reported a provenance error." }
+              /^npm error .*previously published/ { print "This version has already been published." }
+            '; then
             echo "::error::Could not confirm npm staging. Check staged packages before retrying."
             exit 1
           fi
+          echo "VoiceOver SDK staged for npm approval."
