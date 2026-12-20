@@ -41,7 +41,7 @@ test('the packed SDK exports the labelled actions from ESM and CommonJS', () => 
 test('the packed SDK ships the observer and keyboard helper', () => {
   const native = join(dirname(require.resolve('@accesslint/voiceover')), '..', 'native');
   assert.ok(existsSync(join(native, 'send-key.applescript')));
-  const app = join(native, 'darwin-arm64', 'AccessLint VoiceOver Observer.app', 'Contents');
+  const app = join(native, 'darwin-arm64', 'Screen Reader Lab observer.app', 'Contents');
   assert.ok(existsSync(join(app, 'Info.plist')));
   accessSync(join(app, 'MacOS', 'voiceover-observer'), constants.X_OK);
 });

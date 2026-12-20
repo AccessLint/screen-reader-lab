@@ -477,7 +477,7 @@ if $structured; then
 fi
 case "$command" in
   setup)
-    echo 'Approve Automation and Accessibility for AccessLint VoiceOver Observer inside the hosted VM.' >&2
+    echo 'Approve Automation and Accessibility for Screen Reader Lab observer inside the hosted VM.' >&2
     echo 'In VoiceOver Utility, allow VoiceOver to be controlled with AppleScript.' >&2
     echo 'For live preview, grant the observer Screen & System Audio Recording inside the hosted VM.' >&2
     setup --preview >&2

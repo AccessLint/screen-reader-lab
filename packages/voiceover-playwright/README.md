@@ -6,7 +6,7 @@ Use the `voiceover` fixture from `@accesslint/voiceover-playwright` to move the 
 
 Use a logged-in Mac desktop, enable Safari WebDriver, and run the VoiceOver project with one worker. Keep the Safari automation window in the foreground. The runner stops the session and starts cleanup if that window loses focus, even between commands. [Safari setup and system requirements](../voiceover/README.md#requirements)
 
-Start VoiceOver and grant the packaged AccessLint VoiceOver Observer Accessibility and VoiceOver Automation access before running tests. Cleanup leaves VoiceOver running.
+Start VoiceOver and grant the packaged Screen Reader Lab observer Accessibility and VoiceOver Automation access before running tests. Cleanup leaves VoiceOver running.
 
 Playwright Test can start your application with `webServer`. The fixture opens its own Safari automation window and uses `baseURL` as the starting page. Set `voiceoverURL` to an absolute URL or a path relative to `baseURL` to open a different page. Use the `voiceover` fixture to drive Safari. The adapter disables Playwright's `browser`, `context`, and `page` fixtures.
 

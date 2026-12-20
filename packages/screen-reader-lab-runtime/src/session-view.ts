@@ -73,7 +73,7 @@ export function createSessionView() {
         lifetime.throwIfAborted();
         if (!frame) {
           stop();
-          error = 'Grant Screen Recording to AccessLint VoiceOver Observer in the guest.';
+          error = 'Grant Screen Recording to Screen Reader Lab observer in the guest.';
 
           return snapshot();
         }

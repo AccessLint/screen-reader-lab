@@ -47,9 +47,7 @@ jobs:
       !cancelled() &&
       ((inputs.release && needs.observer.result == 'success') ||
        (!inputs.release && needs.observer.result == 'skipped'))
-    runs-on: xcode-27
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v7.0.1
         with:

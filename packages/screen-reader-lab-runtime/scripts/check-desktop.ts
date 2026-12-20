@@ -35,7 +35,7 @@ await checkArchive('desktop', process.argv.slice(2), async (archive) => {
     for (const file of [
       'runtime/bun',
       'runtime/tart.app',
-      'guest/native/darwin-arm64/AccessLint VoiceOver Observer.app',
+      'guest/native/darwin-arm64/Screen Reader Lab observer.app',
     ]) {
       execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', join(root, file)]);
     }
