@@ -125,7 +125,7 @@ function desktop(bundleId = applicationId) {
           await page.approveStart(signal);
           journal.recordSafariStarting();
           opened = true;
-          state.url ||= start;
+          state.url ||= page.href;
           state.window.windowTitle = 'New page';
           await page.identify(signal);
 
@@ -340,6 +340,52 @@ test('navigate reuses the Safari session and replays the verified destination an
   }
 });
 
+test('domain rules upgrade HTTP before opening Safari or navigating and reject HTTP landings', async () => {
+  const { state } = desktop('com.apple.Safari');
+  const navigation = { domains: ['example.com', '*.example.org'] };
+  const session = await openVoiceOver('http://example.com/', { navigation });
+  try {
+    expect(state.url).toBe(url);
+    expect(session.url).toBe(url);
+    const requested = 'http://shop.example.org/orders?next=http://example.org/#today';
+    const approved = 'https://shop.example.org/orders?next=http://example.org/#today';
+    const request = navigate('orders', requested);
+    const result = await session.run(request);
+    expect(result).toMatchObject({ outcome: 'completed', url: approved });
+    expect(await session.run(request)).toEqual(result);
+    expect(state.loads).toEqual([approved]);
+    state.onLoad = async () => requested;
+    expect(await session.run(navigate('downgrade', url))).toMatchObject({
+      outcome: 'blocked',
+      dispatch: 'sent',
+    });
+    expect(session.url).toBe(approved);
+  } finally {
+    await session.close();
+  }
+});
+
+test('unrestricted and same-site navigation preserve HTTP development URLs', async () => {
+  const { state } = desktop('com.apple.Safari');
+  const start = 'http://localhost:3000/';
+  const next = `${start}orders`;
+  for (const navigation of ['same-site', { domains: ['*'] }] as const) {
+    state.url = '';
+    await withVoiceOver(
+      start,
+      async (session) => {
+        expect(session.url).toBe(start);
+        expect(await session.run(navigate('orders', next))).toMatchObject({
+          outcome: 'completed',
+          url: next,
+        });
+      },
+      { navigation },
+    );
+  }
+  expect(state.loads).toEqual([next, next]);
+});
+
 test('navigate enforces the approved domains before loading and on redirects', async () => {
   const { state, calls } = desktop('com.apple.Safari');
   const navigation = { domains: ['example.com', '*.example.org'] };
@@ -348,7 +394,9 @@ test('navigate enforces the approved domains before loading and on redirects', a
     for (const destination of [
       'https://example.org/',
       'https://www.example.com/',
-      'http://example.com/',
+      'http://outside.example.net/',
+      'http://example.com:8080/',
+      'http://user:pass@example.com/',
       'https://example.com:8080/',
       'https://user:pass@example.com/',
       'file:///tmp/test.html',

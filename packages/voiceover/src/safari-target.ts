@@ -216,7 +216,7 @@ export function createSafariTarget(
       await request('POST', `${sessionPath}/timeouts`, signal, { pageLoad: 25_000 });
       signal.throwIfAborted();
       // Wait for an in-flight navigation before sending Delete Session to the driver.
-      await pageRequest('POST', '/url', undefined, { url });
+      await pageRequest('POST', '/url', undefined, { url: page.href });
       signal.throwIfAborted();
       windowHandle = z
         .string()

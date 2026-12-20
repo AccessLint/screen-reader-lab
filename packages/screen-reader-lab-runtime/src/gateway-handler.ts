@@ -30,7 +30,12 @@ export function createGatewayHandler(
           return { outcome: 'blocked', reason: 'A worker reservation is required.' };
         }
 
-        const navigation = authorize(url, authInfo?.extra);
+        let navigation = authorize(url, authInfo?.extra);
+        if (!navigation && /^http:\/\//i.test(url)) {
+          url = url.replace(/^http:/i, 'https:');
+          navigation = authorize(url, authInfo?.extra);
+        }
+
         if (!navigation) {
           return {
             outcome: 'blocked',
