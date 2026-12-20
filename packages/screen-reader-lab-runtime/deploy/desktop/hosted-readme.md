@@ -1,8 +1,8 @@
 # Set up a Mac for hosted Screen Reader Lab
 
-Use the hosted runtime ZIP on an Apple silicon Mac that supports a macOS 27 guest. The archive includes Tart, Bun, the worker, the VoiceOver observer and Cloudflare's tunnel client.
+Use the hosted runtime ZIP on an Apple silicon Mac running macOS 26 or later. The archive includes Tart, Bun, the worker, the VoiceOver observer and Cloudflare's tunnel client.
 
-A fresh macOS image download is 32.06 GB. Setup keeps the `accesslint-voiceover-hosted` VM and its image cache in `~/Library/Application Support/AccessLint/VoiceOverVM/hosted`. All hosted commands use this directory, independently of your shell’s `TART_HOME` and other Tart installations. Keep personal data out of the test VM.
+The macOS Tahoe 26 image is a 27.13 GB download and expands to a 50 GB virtual disk. Setup keeps the `accesslint-voiceover-hosted` VM and its image cache in `~/Library/Application Support/AccessLint/VoiceOverVM/hosted`. All hosted commands use this directory, independently of your shell’s `TART_HOME` and other Tart installations. Keep personal data out of the test VM.
 
 ## Prepare the guest
 
@@ -14,10 +14,10 @@ Extract the ZIP to a permanent folder. Open Terminal in that folder on the Mac a
 
 Approve these permissions **inside the virtual Mac**.
 
-1. In System Settings → Privacy & Security → Automation, allow AccessLint VoiceOver Observer to control VoiceOver.
-2. Grant the observer Accessibility access, labeled Device Control and Data Access on macOS 27.2.
+1. In System Settings → Privacy & Security → Automation, allow Screen Reader Lab observer to control VoiceOver.
+2. In Privacy & Security → Accessibility, turn on Screen Reader Lab observer. If prompted, allow Device Control and Data Access.
 3. In VoiceOver Utility → General, allow VoiceOver to be controlled with AppleScript.
-4. For live preview, allow AccessLint VoiceOver Observer under Privacy & Security → Screen & System Audio Recording.
+4. For live preview, allow Screen Reader Lab observer under Privacy & Security → Screen & System Audio Recording.
 
 Hosted setup always includes live preview. Setup verifies the VoiceOver cursor and Screen Recording permission before you pair the VM. Repeat setup if interrupted. Choose **Watch live** during a session to start viewing it.
 

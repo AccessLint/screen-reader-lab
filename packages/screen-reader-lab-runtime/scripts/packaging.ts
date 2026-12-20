@@ -7,7 +7,8 @@ import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 export const service = resolve(import.meta.dirname, '..');
 export const root = resolve(service, '../..');
 export const sdk = join(root, 'packages/voiceover');
-export const observerPath = 'native/darwin-arm64/AccessLint VoiceOver Observer.app';
+const observerName = 'Screen Reader Lab observer';
+export const observerPath = `native/darwin-arm64/${observerName}.app`;
 
 export class UsageError extends Error {}
 
@@ -68,6 +69,26 @@ export function verifyObserver(path: string, release: boolean) {
     );
   }
   execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', path]);
+  const name = execFileSync(
+    '/usr/bin/plutil',
+    ['-extract', 'CFBundleName', 'raw', '-o', '-', join(path, 'Contents/Info.plist')],
+    { encoding: 'utf8' },
+  ).trim();
+  if (name !== observerName) {
+    throw new Error(`Expected ${observerName}.app, received ${name}.app. Rebuild the observer.`);
+  }
+
+  const build = execFileSync(
+    '/usr/bin/xcrun',
+    ['vtool', '-arch', 'arm64', '-show-build', executable],
+    {
+      encoding: 'utf8',
+    },
+  );
+  if (!/^\s*minos 26\.0$/m.test(build)) {
+    throw new Error('Rebuild the VoiceOver observer with a macOS 26.0 deployment target.');
+  }
+
   if (release) {
     execFileSync('/usr/bin/xcrun', ['stapler', 'validate', path], { stdio: ['ignore', 2, 2] });
   }

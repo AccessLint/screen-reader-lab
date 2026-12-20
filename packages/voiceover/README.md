@@ -4,9 +4,9 @@
 
 ## Requirements
 
-- Apple silicon Mac running macOS 27 or later, in a logged-in desktop session.
+- Apple silicon Mac running macOS 26 or later, in a logged-in desktop session.
 - Node.js 22 or later. The npm package includes the native observer and runs without developer tools.
-- Start VoiceOver before opening a session. In VoiceOver Utility, enable **Allow VoiceOver to be controlled with AppleScript**. Grant **AccessLint VoiceOver Observer** Accessibility access and permission to automate VoiceOver.
+- Start VoiceOver before opening a session. In VoiceOver Utility, enable **Allow VoiceOver to be controlled with AppleScript**. Grant **Screen Reader Lab observer** Accessibility access and permission to automate VoiceOver.
 - URL targets require Safari WebDriver. Run `/usr/bin/safaridriver --enable` or enable remote automation in Safari's Developer settings. [Safari WebDriver setup](https://developer.apple.com/documentation/safari-developer-tools/macos-enabling-webdriver)
 
 > **Keep the test window in the foreground.** The runner stops the session and starts cleanup if that window loses focus, even between commands. Runs use the desktop and can affect its focus and audio.
@@ -148,7 +148,7 @@ The next session attempts recovery under the same exclusive lock. It checks the 
 
 ## Development
 
-Build from the repository root on an Apple silicon Mac with the Bun version in the root [package.json](../../package.json) and the macOS 27 Swift toolchain.
+Build from the repository root on an Apple silicon Mac with the Bun version in the root [package.json](../../package.json) and Xcode 26 or later. The Swift observer targets macOS 26.0.
 
 ```sh
 bun install --frozen-lockfile --ignore-scripts

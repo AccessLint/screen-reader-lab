@@ -6,7 +6,7 @@ Each runtime ZIP includes one `./scripts/screen-reader-lab` CLI. The plugin uses
 
 ## Local VoiceOver testing
 
-[Screen Reader Lab](https://github.com/AccessLint/skills/tree/main/plugins/screen-reader-lab) runs Safari and VoiceOver in a dedicated virtual machine on an Apple silicon Mac that supports a macOS 27 guest. The local runtime includes Tart, Bun, the MCP server and the `voiceover-worker` guest executable.
+[Screen Reader Lab](https://github.com/AccessLint/skills/tree/main/plugins/screen-reader-lab) runs Safari and VoiceOver in a dedicated virtual machine on an Apple silicon Mac running macOS 26 or later. New VMs use macOS Tahoe 26. Setup reuses existing VMs. The local runtime includes Tart, Bun, the MCP server and the `voiceover-worker` guest executable.
 
 ### Install the plugin
 
@@ -32,7 +32,7 @@ Choose setup after installation or ask in a new local chat.
 
 > Set up Screen Reader Lab on this Mac and verify VoiceOver in Safari.
 
-For manual setup, run the following commands from the plugin directory in Terminal. Use `./scripts/screen-reader-lab local --help` for the command list or `./scripts/screen-reader-lab local setup --help` for an example. Help and `--version` work offline. Creating a VM downloads a 32 GB macOS image. [Grant permissions inside the VM](#grant-permissions-in-the-vm) when prompted.
+For manual setup, run the following commands from the plugin directory in Terminal. Use `./scripts/screen-reader-lab local --help` for the command list or `./scripts/screen-reader-lab local setup --help` for an example. Help and `--version` work offline. Creating a VM downloads about 27 GB and expands to a 50 GB virtual disk. [Grant permissions inside the VM](#grant-permissions-in-the-vm) when prompted.
 
 ```sh
 ./scripts/screen-reader-lab local setup
@@ -47,8 +47,8 @@ MCP clients run `./scripts/screen-reader-lab local mcp` over stdio. Discovery li
 
 Use the guest desktop for all approvals. The default guest username and password are both `admin`.
 
-1. Allow **AccessLint VoiceOver Observer** to control VoiceOver. If you missed the prompt, check **System Settings → Privacy & Security → Automation**.
-2. Grant the observer **Accessibility** access (**Device Control and Data Access** on macOS 27.2).
+1. Allow **Screen Reader Lab observer** to control VoiceOver. If you missed the prompt, check **System Settings → Privacy & Security → Automation**.
+2. In **Privacy & Security → Accessibility**, turn on **Screen Reader Lab observer**. If prompted, allow **Device Control and Data Access**.
 3. If **VoiceOver Utility** opens, go to **General** and enable **Allow VoiceOver to be controlled with AppleScript**.
 
 Run `./scripts/screen-reader-lab local doctor` to diagnose an existing VM without requesting permissions.

@@ -88,10 +88,7 @@ test(
     assert.equal(ok('mcp'), input);
     assert.equal(ok('mcp'), input);
     ok('doctor');
-    assert.match(
-      calls(),
-      /clone ghcr\.io\/cirruslabs\/macos-golden-gate-base@sha256:[a-f0-9]{64} /,
-    );
+    assert.match(calls(), /clone ghcr\.io\/cirruslabs\/macos-tahoe-base@sha256:[a-f0-9]{64} /);
     assert.equal(calls().match(/^clone /gm)?.length, 1);
     const worker = `/Users/admin/Library/Application Support/AccessLint/ScreenReaderLab/workers/${payload}/guest/voiceover-worker`;
     assert.ok(calls().includes(`exec -i ${local} ${worker} stdio`));
