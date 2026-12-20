@@ -1,0 +1,18 @@
+{
+  "name": "accesslint-lab",
+  "description": "Screen reader testing in Safari through AccessLint.",
+  "owner": {
+    "name": "AccessLint",
+    "email": "support@accesslint.com"
+  },
+  "plugins": [
+    {
+      "name": "screen-reader-lab",
+      "displayName": "Screen Reader Lab",
+      "source": "./plugins/screen-reader-lab",
+      "description": "Check what VoiceOver announces in Safari as you navigate headings, links and forms on websites you approve.",
+      "category": "code-quality",
+      "keywords": ["accessibility", "a11y", "screen-reader", "voiceover", "safari"]
+    }
+  ]
+}
