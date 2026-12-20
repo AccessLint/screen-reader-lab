@@ -15,6 +15,16 @@ test('the packed SDK loads its session APIs from ESM and CommonJS', () => {
   assert.equal(sdk.withVoiceOver, withVoiceOver);
 });
 
+test('the packed SDK accepts web navigation commands and rejects credentials', () => {
+  const { appleEventsCommandSchema } = require('@accesslint/voiceover');
+  const command = { kind: 'navigate', url: 'https://docs.example.org/help/' };
+  assert.deepEqual(appleEventsCommandSchema.parse(command), command);
+  assert.equal(
+    appleEventsCommandSchema.safeParse({ ...command, url: 'https://user@example.org/' }).success,
+    false,
+  );
+});
+
 test('the packed SDK exports the labelled actions from ESM and CommonJS', () => {
   const sdk = require('@accesslint/voiceover');
   assert.equal(sdk.voiceOverActions, voiceOverActions);
