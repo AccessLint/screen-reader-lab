@@ -6,6 +6,12 @@ struct ForegroundWindow: Encodable {
     let bundleId: String
     let processId: pid_t
     let windowTitle: String
+    let windowId: CGWindowID?
+
+    func matches(title: String?, id: CGWindowID?) -> Bool {
+        if let windowId { return windowId == id }
+        return windowTitle == title
+    }
 }
 
 struct ForegroundWindowError: LocalizedError {
@@ -68,7 +74,63 @@ enum VoiceOverDesktop {
         }
     }
 
-    static func foregroundWindow(bundleId: String = "com.apple.Safari") throws -> ForegroundWindow {
+    private static func attribute(_ element: AXUIElement, _ name: CFString) -> CFTypeRef? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, name, &value) == .success else { return nil }
+        return value
+    }
+
+    private static func windowBounds(_ window: AXUIElement) throws -> CGRect {
+        var origin = CGPoint.zero
+        var size = CGSize.zero
+        guard let position = attribute(window, kAXPositionAttribute as CFString),
+            CFGetTypeID(position) == AXValueGetTypeID(),
+            AXValueGetValue(unsafeDowncast(position, to: AXValue.self), .cgPoint, &origin),
+            let dimensions = attribute(window, kAXSizeAttribute as CFString),
+            CFGetTypeID(dimensions) == AXValueGetTypeID(),
+            AXValueGetValue(unsafeDowncast(dimensions, to: AXValue.self), .cgSize, &size),
+            size.width > 0, size.height > 0
+        else { throw ForegroundWindowError() }
+        return CGRect(origin: origin, size: size)
+    }
+
+    private static func isolatedWindowId(_ processId: pid_t, _ focused: AXUIElement) throws
+        -> CGWindowID
+    {
+        guard attribute(focused, kAXRoleAttribute as CFString) as? String == kAXWindowRole,
+            attribute(focused, kAXSubroleAttribute as CFString) as? String
+                == kAXStandardWindowSubrole,
+            attribute(focused, kAXModalAttribute as CFString) as? Bool == false,
+            let children = attribute(focused, kAXChildrenAttribute as CFString) as? [AXUIElement],
+            !children.contains(where: {
+                attribute($0, kAXRoleAttribute as CFString) as? String == kAXSheetRole
+            }),
+            let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID)
+                as? [[String: Any]]
+        else { throw ForegroundWindowError() }
+        return try matchingWindowId(processId, frame: windowBounds(focused), windows: windows)
+    }
+
+    static func matchingWindowId(_ processId: pid_t, frame: CGRect, windows: [[String: Any]]) throws
+        -> CGWindowID
+    {
+        let visible = windows.filter {
+            $0[kCGWindowOwnerPID as String] as? pid_t == processId
+                && $0[kCGWindowLayer as String] as? Int == 0
+        }
+        guard visible.count == 1, let window = visible.first,
+            let id = window[kCGWindowNumber as String] as? CGWindowID, id != kCGNullWindowID,
+            let bounds = window[kCGWindowBounds as String] as? [String: Any],
+            let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary),
+            abs(frame.minX - rect.minX) <= 1, abs(frame.minY - rect.minY) <= 1,
+            abs(frame.width - rect.width) <= 1, abs(frame.height - rect.height) <= 1
+        else { throw ForegroundWindowError() }
+        return id
+    }
+
+    static func foregroundWindow(bundleId: String, isolated: Bool) throws
+        -> (ForegroundWindow, AXUIElement)
+    {
         try requireAccessibility()
         guard let app = NSWorkspace.shared.frontmostApplication,
             app.bundleIdentifier == bundleId
@@ -76,43 +138,54 @@ enum VoiceOverDesktop {
 
         let process = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(process, 0.5)
-        var focused: CFTypeRef?
-        guard
-            AXUIElementCopyAttributeValue(process, kAXFocusedWindowAttribute as CFString, &focused)
-                == .success, let focused, CFGetTypeID(focused) == AXUIElementGetTypeID(),
-            let title = windowTitle(unsafeDowncast(focused, to: AXUIElement.self)), !title.isEmpty
+        guard let value = attribute(process, kAXFocusedWindowAttribute as CFString),
+            CFGetTypeID(value) == AXUIElementGetTypeID(),
+            let windows = attribute(process, kAXWindowsAttribute as CFString) as? [AXUIElement]
         else { throw ForegroundWindowError() }
 
-        var windows: CFTypeRef?
-        guard
-            AXUIElementCopyAttributeValue(process, kAXWindowsAttribute as CFString, &windows)
-                == .success, let windows = windows as? [AXUIElement],
-            windows.filter({ windowTitle($0) == title }).count == 1,
-            NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier
+        let focused = unsafeDowncast(value, to: AXUIElement.self)
+        let title = windowTitle(focused) ?? ""
+        let id: CGWindowID?
+        if isolated {
+            guard bundleId == "com.apple.Safari", windows.contains(where: { CFEqual($0, focused) })
+            else { throw ForegroundWindowError() }
+            id = try isolatedWindowId(app.processIdentifier, focused)
+            guard let current = attribute(process, kAXFocusedWindowAttribute as CFString),
+                CFEqual(current, focused)
+            else { throw ForegroundWindowError() }
+        } else {
+            guard !title.isEmpty, windows.filter({ windowTitle($0) == title }).count == 1
+            else { throw ForegroundWindowError() }
+            id = nil
+        }
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier
         else { throw ForegroundWindowError() }
 
-        return ForegroundWindow(
-            bundleId: bundleId, processId: app.processIdentifier, windowTitle: title)
+        let window = ForegroundWindow(
+            bundleId: bundleId, processId: app.processIdentifier, windowTitle: title, windowId: id)
+        return (window, focused)
     }
 
-    static func verifyWindow(
-        _ processId: pid_t, _ title: String, bundleId: String = "com.apple.Safari"
+    @discardableResult
+    static func verifyWindow(_ target: ForegroundWindow) throws -> AXUIElement {
+        let (window, focused) = try foregroundWindow(
+            bundleId: target.bundleId, isolated: target.windowId != nil)
+        guard window.processId == target.processId,
+            target.matches(title: window.windowTitle, id: window.windowId)
+        else { throw ForegroundWindowError() }
+        return focused
+    }
+
+    static func requireWebItem(
+        _ events: VoiceOverAppleEvents, in target: ForegroundWindow, focused: AXUIElement
     ) throws {
-        let window = try foregroundWindow(bundleId: bundleId)
-        guard window.processId == processId, window.windowTitle == title
-        else { throw ForegroundWindowError() }
-    }
-
-    static func requireWebItem(_ events: VoiceOverAppleEvents, in processId: pid_t, title: String)
-        throws
-    {
         guard let cursor = VoiceOverAppleEvents.property(VoiceOverAppleEvents.voiceOverCursor),
             let property = VoiceOverAppleEvents.property(OSType(pBounds), of: cursor),
             let value = try? events.read(property, timeout: 1),
             let bounds = VoiceOverAppleEvents.decodeBounds(value)
         else { throw WebItemError() }
 
-        let browser = AXUIElementCreateApplication(processId)
+        let browser = AXUIElementCreateApplication(target.processId)
         AXUIElementSetMessagingTimeout(browser, 0.5)
         var hit: AXUIElement?
         guard
@@ -122,25 +195,24 @@ enum VoiceOverDesktop {
         else { throw WebItemError() }
 
         for _ in 0..<64 {
-            var role: CFTypeRef?
-            guard
-                AXUIElementCopyAttributeValue(item, kAXRoleAttribute as CFString, &role) == .success
+            guard let role = attribute(item, kAXRoleAttribute as CFString) as? String
             else { throw WebItemError() }
-            if role as? String == "AXWebArea" {
-                var window: CFTypeRef?
-                guard
-                    AXUIElementCopyAttributeValue(item, kAXWindowAttribute as CFString, &window)
-                        == .success,
-                    let window, CFGetTypeID(window) == AXUIElementGetTypeID(),
-                    windowTitle(unsafeDowncast(window, to: AXUIElement.self)) == title
+            if role == "AXWebArea" {
+                guard let window = attribute(item, kAXWindowAttribute as CFString),
+                    CFGetTypeID(window) == AXUIElementGetTypeID()
                 else { throw WebItemError() }
+                if target.windowId != nil {
+                    guard CFEqual(window, focused) else { throw WebItemError() }
+                } else {
+                    guard
+                        windowTitle(unsafeDowncast(window, to: AXUIElement.self))
+                            == target.windowTitle
+                    else { throw WebItemError() }
+                }
                 return
             }
-            var parent: CFTypeRef?
-            guard
-                AXUIElementCopyAttributeValue(item, kAXParentAttribute as CFString, &parent)
-                    == .success,
-                let parent, CFGetTypeID(parent) == AXUIElementGetTypeID()
+            guard let parent = attribute(item, kAXParentAttribute as CFString),
+                CFGetTypeID(parent) == AXUIElementGetTypeID()
             else { throw WebItemError() }
             item = unsafeDowncast(parent, to: AXUIElement.self)
         }
@@ -149,10 +221,6 @@ enum VoiceOverDesktop {
 
     private static func windowTitle(_ window: AXUIElement) -> String? {
         AXUIElementSetMessagingTimeout(window, 0.5)
-        var title: CFTypeRef?
-        guard
-            AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &title) == .success
-        else { return nil }
-        return title as? String
+        return attribute(window, kAXTitleAttribute as CFString) as? String
     }
 }

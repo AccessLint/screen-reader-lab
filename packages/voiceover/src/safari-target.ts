@@ -88,10 +88,11 @@ export function createSafariTarget(
   url: string,
   journal: SafariJournal,
   navigation: NonNullable<VoiceOverSessionOptions['navigation']>,
+  isolated = false,
 ) {
-  const marker = `AccessLint VoiceOver ${randomUUID()}`;
+  const marker = isolated ? randomUUID() : `AccessLint VoiceOver ${randomUUID()}`;
   const start = new URL(url);
-  const page = createPageNavigation(start, marker, pageRequest, navigation);
+  const page = createPageNavigation(start, marker, pageRequest, navigation, isolated);
   let endpoint: string;
   let driver: ChildProcess | undefined;
   let exited: Promise<void> | undefined;
@@ -224,7 +225,7 @@ export function createSafariTarget(
       await verifyWindow(signal);
       await page.identify(signal);
 
-      return marker;
+      return isolated ? null : marker;
     },
 
     verify,
@@ -236,11 +237,14 @@ export function createSafariTarget(
     navigation: page.prepareNavigation && { prepareNavigation: page.prepareNavigation, verify },
 
     async prepareText(text: string, signal: AbortSignal) {
+      const changed = isolated
+        ? 'window[arguments[1]]?.page !== document'
+        : 'document.title !== arguments[1]';
       const field = textFieldSchema.parse(
         await request('POST', `${sessionPath}/execute/sync`, signal, {
           script: `
-            if (location.href !== arguments[0] || document.title !== arguments[1]) {
-              throw new Error('Safari left the marked test page.');
+            if (location.href !== arguments[0] || ${changed}) {
+              throw new Error('Safari left the test page.');
             }
             let field = document.activeElement;
             while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement;

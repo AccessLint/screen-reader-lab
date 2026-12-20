@@ -35,7 +35,7 @@
     },
     "packages/voiceover": {
       "name": "@accesslint/voiceover",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "bin": {
         "voiceover-diagnostics": "bin/voiceover-diagnostics.cjs",
       },

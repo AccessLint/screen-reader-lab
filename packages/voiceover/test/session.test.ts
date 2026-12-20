@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import * as os from 'node:os';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { appleEventsCommandSchema, openVoiceOver, withVoiceOver } from '../src';
 import * as apple from '../src/apple-events-runner';
 import * as desktopHelpers from '../src/desktop-helpers';
@@ -39,6 +40,10 @@ function desktop(bundleId = applicationId) {
   const preflight = spyOn(apple, 'checkAppleEvents').mockResolvedValue('observer');
   const state = {
     window: { bundleId, processId: 42, windowTitle: marker },
+    windowId: 701 as number | undefined,
+    pageWindow: { addEventListener() {} },
+    focused: true,
+    titleChanges: [] as string[],
     cursor: 'Start heading level 1',
     phrase: 'heading level 1 Start',
     moves: [] as string[][],
@@ -51,9 +56,19 @@ function desktop(bundleId = applicationId) {
     onMove: () => {},
   };
   const create = spyOn(safari, 'createSafariTarget').mockImplementation(
-    (start, journal, policy) => {
+    (start, journal, policy, isolated) => {
       let previous = start;
       let opened = false;
+      const document = {
+        hasFocus: () => state.focused,
+        get title() {
+          return state.window.windowTitle;
+        },
+        set title(value: string) {
+          state.titleChanges.push(value);
+          state.window.windowTitle = value;
+        },
+      };
       const page = createPageNavigation(
         new URL(start),
         marker,
@@ -69,6 +84,7 @@ function desktop(bundleId = applicationId) {
             previous = state.url;
             state.url = await state.onLoad(destination);
             state.window.windowTitle = 'New page';
+            state.pageWindow = { addEventListener() {} };
 
             return;
           }
@@ -79,21 +95,24 @@ function desktop(bundleId = applicationId) {
             return;
           }
 
-          if (method === 'POST' && path === '/execute/sync' && body && 'args' in body) {
-            if ('script' in body && body.script === 'return document.title;') {
-              return state.window.windowTitle;
-            }
-
-            if (!Array.isArray(body.args) || body.args[0] !== state.url) {
-              return 'changed';
-            }
-            state.window.windowTitle = body.args[1];
-
-            return 'ready';
+          if (
+            method === 'POST' &&
+            path === '/execute/sync' &&
+            body &&
+            'args' in body &&
+            'script' in body
+          ) {
+            return runInNewContext(`(function(){${body.script}})(...args)`, {
+              location: { href: state.url },
+              document,
+              window: state.pageWindow,
+              args: body.args,
+            });
           }
           throw new Error('Unexpected WebDriver request');
         },
         policy,
+        isolated,
       );
       async function verify(signal?: AbortSignal) {
         state.onVerify(signal);
@@ -110,7 +129,7 @@ function desktop(bundleId = applicationId) {
           state.window.windowTitle = 'New page';
           await page.identify(signal);
 
-          return marker;
+          return isolated ? null : marker;
         },
         verify,
         get href() {
@@ -132,9 +151,14 @@ function desktop(bundleId = applicationId) {
   spyOn(apple, 'createAppleEventsRunner').mockImplementation((observer, journal, lostFocus) =>
     createRunner(observer, journal, lostFocus, async (_, args, signal) => {
       calls.push(args);
-      switch (args[0]) {
+      const command = args[0] === '--isolated' ? args.slice(1) : args;
+      switch (command[0]) {
         case 'window':
           return JSON.stringify(state.window);
+        case 'window-isolated':
+          return JSON.stringify({ ...state.window, windowId: state.windowId });
+        case 'preview':
+          return '/9j/test';
         case 'sample':
           await state.onSample(signal);
 
@@ -156,7 +180,7 @@ function desktop(bundleId = applicationId) {
 
           return '';
         case 'rotor':
-          return args[1] === 'open' ? '42' : 'null';
+          return command[1] === 'open' ? '42' : 'null';
         default:
           throw new Error('Unexpected observer command');
       }
@@ -257,7 +281,7 @@ test('Safari uses the observer by default and keeps cursor text separate from sp
     return session;
   });
 
-  expect(create).toHaveBeenCalledWith(url, expect.any(Object), 'exact-url');
+  expect(create).toHaveBeenCalledWith(url, expect.any(Object), 'exact-url', false);
   expect(session.status().cleanup).toMatchObject({
     status: 'verified',
     browser: 'closed',
@@ -352,6 +376,124 @@ test('navigate enforces the approved domains before loading and on redirects', a
     expect(calls.filter(([command]) => command === 'sample')).toHaveLength(1);
     expect(session.url).toBe(approved);
     expect(await session.currentSpeech()).toBe(state.cursor);
+  } finally {
+    await session.close();
+  }
+});
+
+test('isolated Safari keeps the page title and sends window IDs across title changes', async () => {
+  const { state, calls } = desktop('com.apple.Safari');
+  const session = await openVoiceOver(url, {
+    isolated: true,
+    navigation: { approve: (destination) => destination.startsWith(url) },
+  });
+  try {
+    expect(await session.window()).toMatchObject({ windowId: 701, windowTitle: 'New page' });
+    state.window.windowTitle = 'Assistiv Labs';
+    expect(await session.currentSpeech()).toBe(state.cursor);
+    state.window.windowTitle = '';
+    expect(await session.move('forward')).toBe('link Reviews');
+    state.onSample = async () => {
+      state.window.windowTitle = 'Updated';
+    };
+    expect(
+      await session.run({ id: 'activate', command: { kind: 'act', action: 'vo-activate' } }),
+    ).toMatchObject({ outcome: 'observed', speech: 'Expanded' });
+    expect(
+      await session.run({ id: 'rotor', command: { kind: 'rotor', action: 'open' } }),
+    ).toMatchObject({ rotorOpen: true });
+    expect(await session.preview?.(session.signal)).toBe('/9j/test');
+    await session.run({ id: 'cancel', command: { kind: 'rotor', action: 'cancel' } });
+    expect(await session.run(navigate('next', url + 'next'))).toMatchObject({
+      outcome: 'completed',
+    });
+    expect(await session.run(navigate('denied', 'https://example.org/'))).toMatchObject({
+      outcome: 'blocked',
+      dispatch: 'not-sent',
+    });
+    expect(state.titleChanges).toEqual([]);
+    expect(calls).toContainEqual(['window-isolated']);
+    expect(calls).toContainEqual(['--isolated', 'sample', '42', '701']);
+    expect(calls).toContainEqual(['--isolated', 'move', 'forward', '42', '701']);
+    expect(calls).toContainEqual(['--isolated', 'activate', '42', '701']);
+    expect(calls).toContainEqual(['--isolated', 'rotor', 'open', '42', '701', '0']);
+    expect(calls).toContainEqual(['--isolated', 'preview', '42', '701', '42']);
+  } finally {
+    await session.close();
+  }
+});
+
+test('isolated Safari requires a native ID even if the foreground title matches', async () => {
+  const { state } = desktop('com.apple.Safari');
+  state.windowId = undefined;
+  await expect(openVoiceOver(url, { isolated: true })).rejects.toMatchObject({
+    cleanup: { status: 'verified', browser: 'closed' },
+  });
+});
+
+test('isolated pinned pages reject a replacement document at the same URL', async () => {
+  const { state, calls } = desktop('com.apple.Safari');
+  const session = await openVoiceOver(url, { isolated: true });
+  try {
+    state.pageWindow = { addEventListener() {} };
+    expect(await session.run({ id: 'read', command: { kind: 'read' } })).toMatchObject({
+      outcome: 'interrupted',
+      dispatch: 'not-sent',
+    });
+    expect(calls.some((args) => args.includes('sample'))).toBe(false);
+    expect(session.signal.aborted).toBe(true);
+  } finally {
+    await session.close();
+  }
+});
+
+test('shared Safari sessions still reject a replaced title marker', async () => {
+  const { state } = desktop('com.apple.Safari');
+  const session = await openVoiceOver(url);
+  try {
+    expect(state.titleChanges).toEqual([marker]);
+    state.window.windowTitle = 'Updated';
+    expect(await session.run({ id: 'read', command: { kind: 'read' } })).toMatchObject({
+      outcome: 'interrupted',
+      dispatch: 'not-sent',
+    });
+    expect(session.signal.aborted).toBe(true);
+  } finally {
+    await session.close();
+  }
+});
+
+test('isolated Safari rejects a different window with the same PID and title before activation', async () => {
+  const { state } = desktop('com.apple.Safari');
+  const session = await openVoiceOver(url, { isolated: true });
+  try {
+    state.windowId = 702;
+    expect(
+      await session.run({ id: 'activate', command: { kind: 'act', action: 'vo-activate' } }),
+    ).toMatchObject({ outcome: 'interrupted', dispatch: 'not-sent' });
+    expect(state.activations).toBe(0);
+    expect(session.signal.aborted).toBe(true);
+  } finally {
+    await session.close();
+  }
+});
+
+test('isolated site navigation preserves titles and rejects an unfocused document', async () => {
+  const { state } = desktop('com.apple.Safari');
+  const session = await openVoiceOver(url, {
+    navigation: { domains: ['example.com'] },
+    isolated: true,
+  });
+  try {
+    expect(await session.run(navigate('next', url + 'next'))).toMatchObject({
+      outcome: 'completed',
+    });
+    expect(state.titleChanges).toEqual([]);
+    state.focused = false;
+    expect(await session.run({ id: 'read', command: { kind: 'read' } })).toMatchObject({
+      outcome: 'interrupted',
+      dispatch: 'not-sent',
+    });
   } finally {
     await session.close();
   }
@@ -574,7 +716,7 @@ test('Safari keeps local sampling options separate from the MCP action allowlist
     },
     { backend: 'apple-events', navigation: 'same-site' },
   );
-  expect(create).toHaveBeenCalledWith(url, expect.any(Object), 'same-site');
+  expect(create).toHaveBeenCalledWith(url, expect.any(Object), 'same-site', false);
 });
 
 test('foreground navigation and observations stay bound to the requested app and window', async () => {

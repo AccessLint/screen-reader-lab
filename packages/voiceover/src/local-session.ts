@@ -12,6 +12,7 @@ import {
   type PendingReceipt,
   parseTarget,
   type RejectedReceipt,
+  sameWindow,
   type SessionCommand,
   type SessionReceipt,
   type VoiceOverCleanup,
@@ -80,7 +81,12 @@ async function prepareAppleEvents(signal?: AbortSignal) {
 
 export async function openLocalSession(
   input: VoiceOverTarget,
-  { signal: openingSignal, backend, navigation = 'exact-url' }: VoiceOverSessionOptions = {},
+  {
+    signal: openingSignal,
+    backend,
+    navigation = 'exact-url',
+    isolated,
+  }: VoiceOverSessionOptions = {},
 ) {
   const target = parseTarget(input);
   openingSignal?.throwIfAborted();
@@ -95,7 +101,10 @@ export async function openLocalSession(
   const journal = createDesktopJournal(acquireDesktopLock());
   const runner = createAppleEventsRunner(observer, journal, interruptForFocusLoss);
   const desktopActions = createVoiceOverActions(runner.observe, journal);
-  const safari = 'url' in target ? createSafariTarget(target.url, journal, navigation) : undefined;
+  const safari =
+    'url' in target
+      ? createSafariTarget(target.url, journal, navigation, isolated === true)
+      : undefined;
 
   const stop = new AbortController();
   const runnerStop = new AbortController();
@@ -417,12 +426,8 @@ export async function openLocalSession(
       }
 
       const after = commandWindow(await executeNavigation('scope', signal));
-      if (
-        after.bundleId !== window.bundleId ||
-        after.processId !== window.processId ||
-        after.windowTitle !== window.windowTitle
-      ) {
-        throw new Error('The foreground window title changed during the command.');
+      if (!sameWindow(window, after)) {
+        throw new Error('The foreground window changed during the command.');
       }
 
       if (observation.outcome === 'interrupted' && dispatch === 'unknown') {

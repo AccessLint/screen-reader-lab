@@ -22,6 +22,7 @@ export type VoiceOverNavigationApproval = (
 ) => boolean | Promise<boolean>;
 export type VoiceOverSessionOptions = {
   signal?: AbortSignal;
+  isolated?: boolean;
   /** @deprecated All sessions use Apple Events. */
   backend?: VoiceOverBackend;
   navigation?:
@@ -104,7 +105,17 @@ export interface VoiceOverSessionStatus {
 export interface VoiceOverWindow {
   readonly bundleId: string;
   readonly processId: number;
+  readonly windowId?: number;
   readonly windowTitle: string;
+}
+
+export function sameWindow(first: VoiceOverWindow, second: VoiceOverWindow) {
+  return (
+    first.bundleId === second.bundleId &&
+    first.processId === second.processId &&
+    first.windowId === second.windowId &&
+    (first.windowId !== undefined || first.windowTitle === second.windowTitle)
+  );
 }
 
 export interface VoiceOverSessionControls {
