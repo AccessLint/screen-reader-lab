@@ -25,12 +25,18 @@ printf '%s' "$VOICEOVER_NOTARY_KEY_BASE64" | /usr/bin/base64 -D > "$directory/no
 unset VOICEOVER_CERTIFICATE_BASE64 VOICEOVER_NOTARY_KEY_BASE64
 
 password=$(/usr/bin/openssl rand -hex 32)
+search_list=("$keychain")
+while IFS= read -r path; do
+  search_list+=("$path")
+done < <(security list-keychains -d user | sed -E 's/^[[:space:]]*"//; s/"$//')
 security create-keychain -p "$password" "$keychain"
 security set-keychain-settings -lut 21600 "$keychain"
 security unlock-keychain -p "$password" "$keychain"
 security import "$directory/certificate.p12" -k "$keychain" -P "$VOICEOVER_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
 unset VOICEOVER_CERTIFICATE_PASSWORD
 security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain" >/dev/null
+unset password
+security list-keychains -d user -s "${search_list[@]}"
 
 credentials=(--key "$directory/notary.p8" --key-id "$VOICEOVER_NOTARY_KEY_ID")
 if [[ -n "${VOICEOVER_NOTARY_ISSUER:-}" ]]; then
