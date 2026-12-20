@@ -1,0 +1,20 @@
+{
+  "name": "screen-reader-lab",
+  "displayName": "Screen Reader Lab",
+  "version": "0.1.0",
+  "description": "Check what VoiceOver announces in Safari as you navigate headings, links and forms on websites you approve.",
+  "author": {
+    "name": "AccessLint",
+    "email": "support@accesslint.com",
+    "url": "https://www.accesslint.com/"
+  },
+  "homepage": "https://www.accesslint.com/help/test-with-voiceover/",
+  "repository": "https://github.com/AccessLint/screen-reader-lab",
+  "license": "MIT",
+  "keywords": ["accessibility", "a11y", "screen-reader", "voiceover", "safari"],
+  "icon": "./assets/icon.png",
+  "documentationUrl": "https://www.accesslint.com/help/test-with-voiceover/",
+  "supportUrl": "https://www.accesslint.com/help/",
+  "privacyPolicyUrl": "https://www.accesslint.com/privacy/#screen-reader-lab",
+  "termsOfServiceUrl": "https://www.accesslint.com/terms/"
+}

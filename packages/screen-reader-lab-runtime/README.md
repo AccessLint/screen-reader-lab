@@ -23,7 +23,7 @@ codex plugin add screen-reader-lab@accesslint
 
 ```sh
 claude plugin marketplace add AccessLint/skills
-claude plugin install screen-reader-lab@accesslint
+claude plugin install screen-reader-lab-local@accesslint
 ```
 
 Both plugins download the same 64 MB runtime on first launch and verify its SHA-256 before extracting it. For a standalone installation, follow the instructions included in your [desktop ZIP](https://github.com/AccessLint/skills/releases).
