@@ -51,7 +51,7 @@ jobs:
       - name: Install the prebuilt observer into the package
         run: |
           tar -xf "$RUNNER_TEMP/voiceover-observer.tar" -C packages/voiceover
-          test -x "packages/voiceover/native/darwin-arm64/AccessLint VoiceOver Observer.app/Contents/MacOS/voiceover-observer"
+          test -x "packages/voiceover/native/darwin-arm64/Screen Reader Lab observer.app/Contents/MacOS/voiceover-observer"
       - name: Stage SDK on npm with provenance
         working-directory: packages/voiceover
         run: npm stage publish . --access public --provenance

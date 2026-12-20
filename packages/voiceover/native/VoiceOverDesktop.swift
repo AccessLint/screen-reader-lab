@@ -64,7 +64,7 @@ enum VoiceOverDesktop {
     static func requireAccessibility(prompt: Bool = false) throws {
         guard hasAccessibility(prompt: prompt) else {
             throw ObservationError(
-                message: "Grant Accessibility access to AccessLint VoiceOver Observer.")
+                message: "Grant Accessibility access to Screen Reader Lab observer.")
         }
     }
 

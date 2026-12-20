@@ -14,11 +14,11 @@
     "licenseSha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd"
   },
   "image": {
-    "reference": "ghcr.io/cirruslabs/macos-golden-gate-base@sha256:75b5f048b350c584f2cdfde31671debc952463cfeb3258211a773539369afae1",
+    "reference": "ghcr.io/cirruslabs/macos-tahoe-base@sha256:f747a1980f560701c3f91ea5559371df4d12d2ff78a4b0bf34ba2d48135bb51a",
     "size": {
-      "downloadBytes": 32060620460,
-      "compressedDiskBytes": 32027040797,
-      "uncompressedDiskBytes": 38859177984
+      "downloadBytes": 27127090303,
+      "compressedDiskBytes": 27093510630,
+      "uncompressedDiskBytes": 50000000000
     }
   }
 }

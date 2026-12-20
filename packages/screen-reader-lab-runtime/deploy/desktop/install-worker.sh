@@ -16,7 +16,7 @@ verify() {
   printf '%s  payload.sha256\n' "$digest" | /usr/bin/shasum -a 256 -c - >/dev/null
   /usr/bin/shasum -a 256 -c payload.sha256 >/dev/null
   /usr/bin/codesign --verify --strict runtime/bun
-  /usr/bin/codesign --verify --strict --deep "guest/native/darwin-arm64/AccessLint VoiceOver Observer.app"
+  /usr/bin/codesign --verify --strict --deep "guest/native/darwin-arm64/Screen Reader Lab observer.app"
   if /usr/bin/grep -q '  guest/bin/cloudflared$' payload.sha256; then
     /usr/bin/codesign --verify --strict guest/bin/cloudflared
     [[ -x guest/bin/cloudflared && "$(./guest/voiceover-worker version)" = "$version" ]]

@@ -7,7 +7,7 @@
     "bin",
     "lib",
     "native/send-key.applescript",
-    "native/darwin-arm64/AccessLint VoiceOver Observer.app"
+    "native/darwin-arm64/Screen Reader Lab observer.app"
   ],
   "main": "./lib/index.js",
   "types": "./lib/index.d.ts",
@@ -34,7 +34,7 @@
   "scripts": {
     "build": "rimraf lib && tsc",
     "build:observer": "node scripts/build-observer.mts",
-    "prepack": "bun run build && (test -x 'native/darwin-arm64/AccessLint VoiceOver Observer.app/Contents/MacOS/voiceover-observer' || bun run build:observer)",
+    "prepack": "bun run build && (test -x 'native/darwin-arm64/Screen Reader Lab observer.app/Contents/MacOS/voiceover-observer' || bun run build:observer)",
     "test": "bun test"
   },
   "devDependencies": {

@@ -115,7 +115,7 @@ async function setup(path: string, preview: boolean) {
   console.error('Enabling Safari WebDriver. macOS may request administrator approval.');
   execFileSync('/usr/bin/safaridriver', ['--enable'], { stdio: ['inherit', 2, 2] });
   console.error(
-    'Start VoiceOver on this desktop and approve access for AccessLint VoiceOver Observer.',
+    'Start VoiceOver on this desktop and approve access for Screen Reader Lab observer.',
   );
   await verifyObserver(true, preview);
   await enroll(path);

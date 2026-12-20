@@ -6,7 +6,7 @@ import { parseArgs } from 'node:util';
 
 const native = fileURLToPath(new URL('../native/', import.meta.url));
 const destination = join(native, 'darwin-arm64');
-const appName = 'AccessLint VoiceOver Observer.app';
+const appName = 'Screen Reader Lab observer.app';
 const signingIdentity = process.env.VOICEOVER_SIGNING_IDENTITY;
 const keychain = process.env.VOICEOVER_SIGNING_KEYCHAIN;
 const keychainArgs = keychain ? ['--keychain', keychain] : [];
@@ -83,7 +83,7 @@ function buildObserver(release: boolean) {
         'macosx',
         'swiftc',
         '-target',
-        'arm64-apple-macos27.0',
+        'arm64-apple-macos26.0',
         '-swift-version',
         '6',
         '-parse-as-library',

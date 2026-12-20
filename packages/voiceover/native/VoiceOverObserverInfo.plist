@@ -11,7 +11,7 @@
     <key>CFBundleIdentifier</key>
     <string>com.accesslint.voiceover.observer</string>
     <key>CFBundleName</key>
-    <string>AccessLint VoiceOver Observer</string>
+    <string>Screen Reader Lab observer</string>
     <key>CFBundleVersion</key>
     <string>1</string>
     <key>NSAppleEventsUsageDescription</key>

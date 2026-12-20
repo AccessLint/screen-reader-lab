@@ -86,7 +86,7 @@ function observerApp() {
   if (process.platform !== 'darwin' || process.arch !== 'arm64') {
     throw new Error('The Apple Events backend requires an Apple silicon Mac.');
   }
-  const path = join(__dirname, '..', 'native', 'darwin-arm64', 'AccessLint VoiceOver Observer.app');
+  const path = join(__dirname, '..', 'native', 'darwin-arm64', 'Screen Reader Lab observer.app');
   try {
     accessSync(join(path, 'Contents/MacOS/voiceover-observer'), constants.X_OK);
   } catch (cause) {

@@ -46,7 +46,7 @@ export async function verifyObserver(interactive: boolean, preview: boolean) {
 
   await check(
     checkAppleEvents,
-    'In Privacy & Security, allow AccessLint VoiceOver Observer to control VoiceOver under Automation and grant it Accessibility (Device Control and Data Access).',
+    'In Privacy & Security, allow Screen Reader Lab observer to control VoiceOver under Automation and grant it Accessibility access. If prompted, allow Device Control and Data Access.',
   );
   await check(
     verifyVoiceOverCursor,
@@ -58,7 +58,7 @@ export async function verifyObserver(interactive: boolean, preview: boolean) {
   if (preview) {
     await check(
       authorizePreview,
-      'For live preview, grant AccessLint VoiceOver Observer Screen & System Audio Recording access in Privacy & Security.',
+      'For live preview, grant Screen Reader Lab observer Screen & System Audio Recording access in Privacy & Security.',
     );
     console.log('The observer has Screen Recording access.');
   }
