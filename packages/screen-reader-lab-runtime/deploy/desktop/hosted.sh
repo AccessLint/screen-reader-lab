@@ -9,7 +9,7 @@ usage() {
 command_help() {
   usage "$1"
   case "$1" in
-    setup) echo 'Prepare the dedicated VM with live preview. Approve permissions inside the guest.' ;;
+    setup) echo 'Prepare the dedicated VM with VoiceOver access and live preview. Approve any remaining requests inside the guest.' ;;
     connect)
       echo 'Pair or resume the worker. Keep the verification code in Terminal.'
       echo 'To pair again, disconnect the previous registration in AccessLint first.'
@@ -76,7 +76,8 @@ USAGE
 
 vm=accesslint-voiceover-hosted
 structured=false
-request=
+permission_option=
+permission=
 build=
 start=false
 resume=false
@@ -187,15 +188,17 @@ if [[ ${1:-} = --jsonl ]]; then
         --resume) resume=true; shift ;;
         --renew) renew=true; shift ;;
       esac
-      if ! $renew && [[ ${1:-} = --request ]]; then
-        request=${2:-}
-        valid_permission "$request" || exit 2
+      if ! $renew && [[ ${1:-} = --request || ( ${1:-} = --settings && $start = false ) ]]; then
+        permission_option=$1
+        permission=${2:-}
+        valid_permission "$permission" || exit 2
         shift 2
       fi
       ;;
-    authorize)
-      request=${1:-}
-      valid_permission "$request" || exit 2
+    authorize|settings)
+      if [[ "$command" = settings ]]; then permission_option=--settings; else permission_option=--request; fi
+      permission=${1:-}
+      valid_permission "$permission" || exit 2
       shift
       ;;
     *) exit 2 ;;
@@ -359,7 +362,7 @@ sync_guest() {
   else
     set -- sync --build "$build"
     if $resume; then set -- "$@" --resume; fi
-    if [[ -n "$request" ]]; then set -- "$@" --request "$request"; fi
+    if [[ -n "$permission" ]]; then set -- "$@" "$permission_option" "$permission"; fi
   fi
   failure=recovery_required
   trap '' USR1
@@ -437,7 +440,7 @@ case "$command" in
     if [[ "$command" = stop ]]; then stop_guest; fi
     exit 0
     ;;
-  setup|connect|verify|authorize)
+  setup|connect|verify|authorize|settings)
     failure=service_not_paused
     if $structured && [[ "$command" = connect ]] && service status; then
       confirm_connection
@@ -453,13 +456,17 @@ if $structured; then
   if [[ "$command" = setup ]]; then
     failure=preparation_failed
     progress installing
-    prepare_guest
+    prepare_guest --preview
     progress checking
   fi
   failure=permission_check_failed
   set -- --preview
-  if [[ -n "$request" ]]; then set -- "$@" --request "$request"; fi
-  result=$(check_worker permissions "$@")
+  if [[ -n "$permission" ]]; then set -- "$@" "$permission_option" "$permission"; fi
+  for attempt in 1 2 3; do
+    if result=$(check_worker permissions "$@"); then break; fi
+    [[ "$command" = setup && "$attempt" != 3 && -z "$result" ]] || exit 1
+    sleep 1
+  done
   if [[ "$result" != verified ]]; then
     valid_permission "$result" || exit 1
     event permissionRequired "\"permission\":\"$result\""
@@ -477,15 +484,13 @@ if $structured; then
 fi
 case "$command" in
   setup)
-    echo 'Approve Automation and Accessibility for Screen Reader Lab observer inside the hosted VM.' >&2
-    echo 'In VoiceOver Utility, allow VoiceOver to be controlled with AppleScript.' >&2
-    echo 'For live preview, grant the observer Screen & System Audio Recording inside the hosted VM.' >&2
+    echo 'Setup includes Screen Recording for live preview. Approve any remaining requests inside the hosted VM.' >&2
     setup --preview >&2
     echo 'VoiceOver is ready. Run ./scripts/screen-reader-lab hosted connect to pair with AccessLint.'
     ;;
   connect)
     install_worker >&2
-    start_voiceover >&2
+    start_voiceover "$tart" exec "$vm" >&2
     check_worker verify --preview >&2
     echo 'Approve this Mac and its test websites in AccessLint. Keep the verification code out of chat.' >&2
     "$tart" exec -t "$vm" "$worker" enroll "$@" >&2

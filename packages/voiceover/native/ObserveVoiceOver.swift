@@ -100,7 +100,7 @@ private enum ObserveVoiceOver {
             case "preflight-preview", "authorize-preview":
                 guard arguments.count == 1 else { throw invalidArguments }
                 let prompt = arguments.first == "authorize-preview"
-                guard hasScreenRecording(prompt: prompt) else {
+                guard try await hasScreenRecording(prompt: prompt) else {
                     throw ObservationError(
                         message: "Grant the observer Screen Recording in this guest and retry.")
                 }
@@ -268,8 +268,12 @@ private enum ObserveVoiceOver {
         }.value
     }
 
-    private static func hasScreenRecording(prompt: Bool) -> Bool {
-        CGPreflightScreenCaptureAccess() || (prompt && CGRequestScreenCaptureAccess())
+    private static func hasScreenRecording(prompt: Bool) async throws -> Bool {
+        if CGPreflightScreenCaptureAccess() { return true }
+        guard prompt else { return false }
+        if CGRequestScreenCaptureAccess() { return true }
+        try await Task.sleep(for: .seconds(3))
+        return CGPreflightScreenCaptureAccess()
     }
 
     private static func nextPermission(request: GuestPermission?, preview: Bool) async throws
@@ -298,8 +302,10 @@ private enum ObserveVoiceOver {
                 throw error
             }
         }
-        if preview && !hasScreenRecording(prompt: request == .screenRecording) {
-            return .screenRecording
+        if preview {
+            guard try await hasScreenRecording(prompt: request == .screenRecording) else {
+                return .screenRecording
+            }
         }
         return nil
     }

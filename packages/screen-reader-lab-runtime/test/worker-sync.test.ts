@@ -152,6 +152,27 @@ test('permission approval repeats safety checks, holds the lease through activat
   assert.deepEqual(calls, ['assignment', 'permissions', 'assignment', 'permissions', 'switch']);
 });
 
+test('opening settings during an update requires an idle assignment and the desktop lease', async (t) => {
+  const { file, root, response, calls, operations, reservation } = fixture(t);
+  operations.permissions = async (options) => {
+    assert.ok(existsSync(reservation));
+    assert.equal(options?.preview, true);
+    assert.equal(options?.request, undefined);
+    assert.equal(options?.settings, 'accessibility');
+    calls.push('settings');
+
+    return 'accessibility';
+  };
+  const openSettings = () =>
+    syncWorker(file, root, { build: 6, resume: true, settings: 'accessibility' }, operations);
+  response.reservation = randomUUID();
+  assert.equal(await openSettings(), 'busy');
+  response.reservation = null;
+  assert.equal(await openSettings(), 'accessibility');
+  assert.deepEqual(calls, ['assignment', 'assignment', 'settings']);
+  assert.equal(existsSync(reservation), false);
+});
+
 test('a failed switch releases the upgrade reservation', async (t) => {
   const { sync, reservation, operations } = fixture(t);
   operations.activate = async () => {
