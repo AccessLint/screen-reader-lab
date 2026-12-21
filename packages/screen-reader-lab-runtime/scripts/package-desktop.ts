@@ -301,7 +301,12 @@ function packageDesktop(values: ReturnType<typeof parseDesktop>) {
       copy(join(desktop, 'vm-cli.sh'), 'scripts/vm-cli.sh');
     }
     stageNotices();
-    for (const name of ['managed-vm.sh', 'runtime-dependencies.json']) {
+    for (const name of [
+      'managed-vm.sh',
+      'runtime-dependencies.json',
+      'setup-voiceover.sh',
+      'start-voiceover.sh',
+    ]) {
       copy(join(deploy, name), `host/${name}`);
     }
     for (const name of ['bundled-worker.sh', 'install-worker.sh']) {
@@ -357,6 +362,8 @@ function packageDesktop(values: ReturnType<typeof parseDesktop>) {
         supportsPairing: true,
         supportsWorkerSync: true,
         supportsPairingRenewal: true,
+        supportsPermissionSettings: true,
+        provisionsGuestPermissions: true,
         imageSize: image.size,
       }),
     };

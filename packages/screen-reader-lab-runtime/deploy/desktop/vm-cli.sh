@@ -12,7 +12,7 @@ vm_help() {
   vm_usage "$1"
   case "$1" in
     setup)
-      echo 'Create or repair the local VM. Approve permissions inside the guest.'
+      echo 'Create or repair the local VM. Setup configures VoiceOver access inside the guest.'
       echo 'Use --preview to include Screen Recording for live preview.'
       example='setup --preview'
       ;;

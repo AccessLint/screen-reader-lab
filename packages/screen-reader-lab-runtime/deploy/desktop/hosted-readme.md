@@ -12,14 +12,16 @@ Extract the ZIP to a permanent folder. Open Terminal in that folder on the Mac a
 ./scripts/screen-reader-lab hosted setup
 ```
 
-Approve these permissions **inside the virtual Mac**.
+On a new virtual Mac, setup turns off automatic webpage reading and tries to configure all four permissions below. It checks that the signed observer can read the VoiceOver cursor and has access for live preview. Existing virtual Macs keep their settings.
+
+If setup reports missing access, approve only the requested permissions **inside the virtual Mac**. The default guest administrator password is `admin`. In Terminal, setup opens the relevant settings if approval is still pending after a few seconds. In Screen Reader Lab for Mac, choose **Start Guide** to finish any remaining steps.
 
 1. In System Settings → Privacy & Security → Automation, allow Screen Reader Lab observer to control VoiceOver.
 2. In Privacy & Security → Accessibility, turn on Screen Reader Lab observer. If prompted, allow Device Control and Data Access.
 3. In VoiceOver Utility → General, allow VoiceOver to be controlled with AppleScript.
 4. For live preview, allow Screen Reader Lab observer under Privacy & Security → Screen & System Audio Recording.
 
-Hosted setup always includes live preview. Setup verifies the VoiceOver cursor and Screen Recording permission before you pair the VM. Repeat setup if interrupted. Choose **Watch live** during a session to start viewing it.
+Hosted setup requires Screen Recording even if you never use live preview. Choose **Watch live** during a session to start viewing it. With closed stdin, setup can prepare a new virtual Mac and check access without prompting. If setup needs approval or times out, run it again in Terminal to resume.
 
 ## Pair and connect
 

@@ -2,9 +2,12 @@ umask 077
 set -E
 trap 'exit 1' ERR
 export TART_NO_AUTO_PRUNE=1
-base=$(/usr/bin/plutil -extract image.reference raw -expect string -o - "$(dirname "${BASH_SOURCE[0]}")/runtime-dependencies.json")
+host=$(dirname "${BASH_SOURCE[0]}")
+source "$host/start-voiceover.sh"
+base=$(/usr/bin/plutil -extract image.reference raw -expect string -o - "$host/runtime-dependencies.json")
 config="$HOME/Library/Application Support/AccessLint/VoiceOverVM"
 identity="$config/$vm.mac"
+new_guest=false
 
 fail() {
   echo "screen-reader-lab $mode $command: $*" >&2
@@ -37,6 +40,7 @@ record_identity() {
   mac=$(vm_field MACAddress)
   [[ -n "$mac" ]] || fail "Tart did not report an identity for $vm."
   printf '%s\n' "$mac" > "$identity"
+  new_guest=true
 }
 
 require_managed() {
@@ -127,31 +131,24 @@ require_idle() {
   fi
 }
 
-start_voiceover() {
-  local deadline
-  if ! "$tart" exec "$vm" /usr/bin/pgrep -x VoiceOver >/dev/null; then
-    "$tart" exec "$vm" /usr/bin/defaults write com.apple.VoiceOverTraining doNotShowSplashScreen -bool true
-    "$tart" exec "$vm" /usr/bin/open -b com.apple.VoiceOver
-  fi
-  deadline=$((SECONDS + 30))
-  until "$tart" exec "$vm" /usr/bin/lsappinfo find bundleID=com.apple.VoiceOver | grep -q '^ASN:'; do
-    if (( SECONDS >= deadline )); then
-      fail "VoiceOver did not start in $vm. Check the guest desktop and run setup again."
-    fi
-    sleep 1
-  done
-}
-
 prepare_guest() {
+  local profile=standard
   require_idle
   echo "Installing the VoiceOver worker in ${vm}…" >&2
   install_worker >&2
+  if $new_guest; then
+    if [[ ${1:-} = --preview ]]; then profile=preview; fi
+    echo "Configuring VoiceOver access for Screen Reader Lab observer in ${vm}…" >&2
+    if ! "$tart" exec -i "$vm" /bin/bash -s -- prepare-guest "$digest" "$profile" < "$host/setup-voiceover.sh" >&2; then
+      echo "Automatic setup was incomplete. Checking which permissions still need approval in $vm." >&2
+    fi
+  fi
   "$tart" exec "$vm" /usr/bin/sudo -n /usr/bin/safaridriver --enable >&2
-  start_voiceover >&2
+  start_voiceover "$tart" exec "$vm" >&2
 }
 
 setup() {
-  prepare_guest
+  prepare_guest "$@"
   if [[ -t 0 ]]; then
     check_worker authorize "$@"
   else

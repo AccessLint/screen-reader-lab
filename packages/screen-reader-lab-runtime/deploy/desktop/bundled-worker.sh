@@ -13,7 +13,7 @@ select_worker() {
   destination="$home/Library/Application Support/AccessLint/ScreenReaderLab/workers/$digest"
   worker="$destination/guest/voiceover-worker"
   case "$command" in
-    mcp|doctor|connect|verify|authorize)
+    mcp|doctor|connect|verify|authorize|settings)
       "$tart" exec "$vm" /bin/test -x "$worker" || fail 'Run Screen Reader Lab setup to install the matching worker in the VM.'
       ;;
   esac

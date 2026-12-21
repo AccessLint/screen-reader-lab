@@ -64,6 +64,13 @@ case "$1" in
         case "$2" in
           permissions)
             [[ ! -t 0 ]] || exit 2
+            if [[ -f "$HOME/permission-failures" ]]; then
+              remaining=$(<"$HOME/permission-failures")
+              if (( remaining > 0 )); then
+                echo "$((remaining - 1))" > "$HOME/permission-failures"
+                exit 1
+              fi
+            fi
             if [[ -f "$guest/permission" ]]; then
               cat "$guest/permission"
             else
@@ -143,6 +150,16 @@ case "$1" in
         if [[ ${3:-} = -- ]]; then
           cat >/dev/null
           case "$4" in
+            prepare-guest)
+              [[ $# = 6 && "$5" =~ ^[a-f0-9]{64}$ && ( "$6" = standard || "$6" = preview ) ]] || exit 2
+              worker="$guest/Users/admin/Library/Application Support/AccessLint/ScreenReaderLab/workers/$5/guest/voiceover-worker"
+              [[ -x "$worker" && ! -e "$guest/voiceover" && ! -e "$HOME/prepare-failed" ]] || exit 1
+              if [[ -e "$HOME/prepare-verified" ]]; then
+                echo verified > "$guest/permission"
+                touch "$HOME/authorized"
+              fi
+              exit 0
+              ;;
             inspect)
               if [[ -e "$guest/recovery" ]]; then
                 echo recover
@@ -174,6 +191,7 @@ case "$1" in
           chmod +x "$guest$4/guest/voiceover-worker"
           exit 0
         fi
+        [[ $# = 2 && "$2" = -s ]] || exit 2
         function /usr/bin/defaults {
           [[ "$*" = "write com.apple.loginwindow TALBlockSavingAndLaunch -bool true" ]] || exit 2
           [[ ! -e "$guest/write-failed" ]] || exit 1

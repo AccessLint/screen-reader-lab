@@ -15,6 +15,8 @@ on:
   pull_request:
     branches: ['codex/direct-voiceover-sdk', 'codex/voiceover-*']
     paths:
+      - 'action.yml'
+      - '.github/workflows/setup-voiceover.yml'
       - '.github/workflows/screen-reader-lab-runtime.yml'
       - '.github/workflows/sign-voiceover-observer.yml'
       - '.github/workflows/publish-voiceover.yml'

@@ -1,0 +1,46 @@
+name: Test VoiceOver setup
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: GitHub-hosted Apple silicon Mac
+        type: choice
+        default: macos-26
+        options:
+          - macos-26
+          - xcode-27
+
+permissions:
+  contents: read
+
+jobs:
+  safari:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+        working-directory: tests/voiceover-packages
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install the published SDK in the test project
+        id: sdk
+        run: npm install --workspaces=false --no-save --ignore-scripts --no-audit --no-fund @accesslint/voiceover@1.3.0
+      - name: Set up VoiceOver
+        uses: ./
+        with:
+          working-directory: tests/voiceover-packages
+      - name: Read and move the VoiceOver cursor on a local Safari page
+        run: node sdk-live.mts
+      - name: Verify the desktop lock was released
+        if: always() && steps.sdk.outcome == 'success'
+        run: node_modules/.bin/voiceover-diagnostics status | jq -e '.state == "free"' >/dev/null

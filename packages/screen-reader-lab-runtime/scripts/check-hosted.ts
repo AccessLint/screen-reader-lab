@@ -72,6 +72,8 @@ await checkArchive('hosted', process.argv.slice(2), (archive) => {
     assert.equal(release.supportsPairing, true);
     assert.equal(release.supportsWorkerSync, true);
     assert.equal(release.supportsPairingRenewal, true);
+    assert.equal(release.supportsPermissionSettings, true);
+    assert.equal(release.provisionsGuestPermissions, true);
     assert.ok(release.imageSize.compressedDiskBytes > 0);
     assert.ok(release.imageSize.downloadBytes >= release.imageSize.compressedDiskBytes);
     assert.ok(release.imageSize.uncompressedDiskBytes > 0);
@@ -83,6 +85,15 @@ await checkArchive('hosted', process.argv.slice(2), (archive) => {
       execFileSync(worker, ['version'], { cwd: home, env, encoding: 'utf8' }).trim(),
       release.worker,
     );
+    for (const args of [
+      ['permissions', '--settings', 'screen-recording'],
+      ['permissions', '--preview', '--settings', 'unknown'],
+      ['sync', '--build', '6', '--settings', 'automation', '--request', 'accessibility'],
+    ]) {
+      const reply = spawnSync(worker, args, { cwd: home, env, encoding: 'utf8', timeout: 5000 });
+      assert.equal(reply.status, 2, args.join(' '));
+      assert.match(reply.stderr, /Usage: voiceover-worker .*--settings/);
+    }
     const tart = join(root, 'runtime/tart.app/Contents/MacOS/tart');
     copyFileSync(new URL('../test/fake-tart.sh', import.meta.url), tart);
     chmodSync(tart, 0o700);
@@ -101,6 +112,7 @@ await checkArchive('hosted', process.argv.slice(2), (archive) => {
       const required: ExpectedResult = { type: 'permissionRequired', permission };
       expectResult(required, 'verify');
       expectResult(required, 'authorize', permission);
+      expectResult(required, 'settings', permission);
     }
     writeFileSync(state, 'verified');
     expectResult({ type: 'completed', cursorVerified: true }, 'verify');
@@ -108,6 +120,7 @@ await checkArchive('hosted', process.argv.slice(2), (archive) => {
     assert.doesNotMatch(calls, / permissions(?! --preview)/);
     assert.doesNotMatch(calls, /accesslint-voiceover-local|enroll|forward/);
     assert.equal(calls.match(/--request /g)?.length, 4);
+    assert.equal(calls.match(/--settings /g)?.length, 4);
 
     writeFileSync(state, 'verified\nprivate guest data');
     expectResult({ type: 'failed', code: 'permission_check_failed' }, 'verify');

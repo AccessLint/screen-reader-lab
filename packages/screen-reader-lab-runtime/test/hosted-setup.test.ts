@@ -54,18 +54,105 @@ test('incompatible setup fails before touching Tart or the lifecycle lock', mac,
   assert.equal(existsSync(join(home, 'Library')), false);
 });
 
-test('setup with closed stdin asks for the next permission without requesting it', mac, (t) => {
+test('a new hosted VM verifies preview access before completing setup', mac, (t) => {
+  const { home, invoke, calls, payload } = harness(t);
+  writeFileSync(join(home, 'prepare-verified'), '');
+  const { status, result } = invoke('setup');
+  assert.equal(status, 0);
+  assert.deepEqual(result, { ...envelope, type: 'completed', cursorVerified: true });
+  assert.deepEqual(calls().match(/^.* prepare-guest .*$/gm), [
+    `exec -i ${targetId} /bin/bash -s -- prepare-guest ${payload} preview`,
+  ]);
+  assert.match(
+    calls(),
+    / prepare-guest .*safaridriver --enable.*open -b com\.apple\.VoiceOver\n.*voiceover-worker permissions --preview$/ms,
+  );
+  assert.doesNotMatch(calls(), /--request|--settings|authorize| pair$/m);
+
+  const before = calls().length;
+  writeFileSync(join(home, targetId, 'permission'), 'screen-recording');
+  for (const command of ['verify', 'setup']) {
+    assert.deepEqual(invoke(command).result, {
+      ...envelope,
+      type: 'permissionRequired',
+      permission: 'screen-recording',
+    });
+  }
+  assert.doesNotMatch(calls().slice(before), /prepare-guest|--request|--settings/);
+});
+
+test('the hosted CLI also prepares preview and verifies it with closed stdin', mac, (t) => {
+  const { home, launcher, calls, payload } = harness(t);
+  writeFileSync(join(home, 'pending'), '');
+  writeFileSync(join(home, 'prepare-verified'), '');
+  const result = spawnSync(launcher, ['hosted', 'setup'], {
+    env: { HOME: home },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    encoding: 'utf8',
+    timeout: 10_000,
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(calls().includes(`prepare-guest ${payload} preview\n`));
+  assert.match(calls(), /voiceover-worker verify --preview$/m);
+  assert.doesNotMatch(calls(), /authorize|--request|--settings/);
+});
+
+test('failed guest preparation reports missing access without prompting', mac, (t) => {
   const { home, invoke, calls } = harness(t);
+  writeFileSync(join(home, 'prepare-failed'), '');
   const { status, result, events } = invoke('setup');
   assert.equal(status, 0, JSON.stringify(events));
   assert.deepEqual(result, { ...envelope, type: 'permissionRequired', permission: 'automation' });
   assert.ok(events.some((event) => event.type === 'progress' && event.step === 'installing'));
-  assert.doesNotMatch(calls(), /--request|authorize|enroll|accesslint-voiceover-local/);
+  assert.match(calls(), / prepare-guest .*voiceover-worker permissions --preview$/ms);
+  assert.doesNotMatch(calls(), /--request|--settings|authorize|enroll|accesslint-voiceover-local/);
   const homes = readFileSync(join(home, 'tart-homes'), 'utf8').trimEnd().split('\n');
   assert.deepEqual(
     [...new Set(homes)],
     [join(home, 'Library/Application Support/AccessLint/VoiceOverVM/hosted')],
   );
+});
+
+test('setup retries only the passive check while VoiceOver starts', mac, (t) => {
+  const { home, invoke, calls } = harness(t);
+  writeFileSync(join(home, 'permission-failures'), '2');
+  const { result, status } = invoke('setup');
+  assert.equal(status, 0);
+  assert.equal(result.permission, 'automation');
+  assert.equal(calls().match(/ permissions --preview$/gm)?.length, 3);
+  assert.equal(calls().match(/safaridriver --enable/g)?.length, 1);
+  assert.doesNotMatch(calls(), /--request|--settings/);
+  writeFileSync(join(home, targetId, 'permission'), 'malformed');
+  const before = calls().length;
+  assert.equal(invoke('setup').result.code, 'permission_check_failed');
+  assert.equal(
+    calls()
+      .slice(before)
+      .match(/ permissions /g)?.length,
+    1,
+  );
+});
+
+test('setup stops after three failed checks and other commands fail immediately', mac, (t) => {
+  const { home, invoke, calls } = harness(t);
+  writeFileSync(join(home, 'permission-failures'), '20');
+  assert.equal(invoke('setup').result.code, 'permission_check_failed');
+  assert.equal(calls().match(/ permissions /g)?.length, 3);
+  for (const args of [
+    ['verify'],
+    ['settings', 'automation'],
+    ['authorize', 'automation'],
+    ['connect'],
+  ]) {
+    const before = calls().length;
+    assert.equal(invoke(...args).result.code, 'permission_check_failed');
+    assert.equal(
+      calls()
+        .slice(before)
+        .match(/ permissions /g)?.length,
+      1,
+    );
+  }
 });
 
 async function interrupt(
@@ -160,7 +247,32 @@ test('an approval applies to one permission and rechecking never requests anothe
     type: 'completed',
     cursorVerified: true,
   });
-  assert.doesNotMatch(calls().slice(before), /--request|clone |^run |safaridriver|enroll/m);
+  assert.doesNotMatch(
+    calls().slice(before),
+    /--request|--settings|clone |^run |safaridriver|enroll/m,
+  );
+});
+
+test('opening guest settings targets one permission without requesting access', mac, (t) => {
+  const { home, invoke, calls } = harness(t);
+  for (const args of [[], ['unknown'], ['automation', '--request', 'accessibility']]) {
+    assert.equal(invoke('settings', ...args).result.code, 'invalid_arguments');
+  }
+  assert.equal(existsSync(join(home, 'calls')), false);
+  assert.equal(invoke('setup').status, 0);
+  const guest = join(home, targetId);
+  writeFileSync(join(guest, 'permission'), 'screen-recording');
+  assert.deepEqual(invoke('settings', 'screen-recording', '--preview').result, {
+    ...envelope,
+    type: 'permissionRequired',
+    permission: 'screen-recording',
+  });
+  assert.match(calls(), /permissions --preview --settings screen-recording$/m);
+  assert.doesNotMatch(calls(), /--request| pair$/m);
+  writeFileSync(join(guest, 'service'), 'active');
+  const before = calls().length;
+  assert.equal(invoke('settings', 'screen-recording').result.code, 'service_not_paused');
+  assert.doesNotMatch(calls().slice(before), / permissions /);
 });
 
 test('live preview checks screen recording before requesting access', mac, (t) => {
@@ -332,6 +444,11 @@ test(
       ['1', '--renew', '--resume'],
       ['1', '--renew', '--request', 'automation'],
       ['1', '--request', 'bad'],
+      ['1', '--settings', 'bad'],
+      ['1', '--renew', '--settings', 'automation'],
+      ['1', '--start', '--settings', 'automation'],
+      ['1', '--request', 'automation', '--settings', 'automation'],
+      ['1', '--settings', 'automation', '--request', 'accessibility'],
     ]) {
       assert.equal(invoke('sync', ...args, '--preview').result.code, 'invalid_arguments');
     }
@@ -398,7 +515,10 @@ test('sync upgrades a missing payload and checks the tunnel without switching ag
     assert.deepEqual(sync().result, { ...envelope, type: 'sync', state: 'connected' });
   }
   assert.doesNotMatch(calls().slice(before), /mktemp| sync --build/);
-  assert.doesNotMatch(calls(), / pair$|--renew|enroll|-- (start|pause) |^(stop|clone|run) /m);
+  assert.doesNotMatch(
+    calls(),
+    /prepare-guest| pair$|--renew|enroll|-- (start|pause) |^(stop|clone|run) /m,
+  );
 });
 
 test('sync defers for active tests and rechecks permissions before switching', mac, (t) => {
@@ -421,11 +541,28 @@ test('sync defers for active tests and rechecks permissions before switching', m
     permission: 'accessibility',
   });
   assert.equal(readFileSync(service, 'utf8'), previous);
-  assert.doesNotMatch(calls(), /--request| wait$/m);
+  assert.doesNotMatch(calls(), /--request|--settings| wait$/m);
+  assert.equal(sync('--settings', 'accessibility').result.permission, 'accessibility');
+  assert.match(calls(), / sync --build 6 --settings accessibility$/m);
+  assert.equal(readFileSync(service, 'utf8'), previous);
   rmSync(response);
   assert.equal(sync('--request', 'accessibility').result.state, 'connected');
   assert.match(calls(), / sync --build 6 --request accessibility$/m);
   assert.equal(calls().match(/\/usr\/bin\/mktemp/g)?.length, 1);
+});
+
+test('a paused Mac opens settings only during explicit resume', mac, (t) => {
+  const { guest, service, sync, calls } = installedMac(t);
+  rmSync(service);
+  writeFileSync(join(guest, 'paired'), '');
+  writeFileSync(join(guest, 'sync-result'), 'voiceover-applescript');
+  assert.equal(sync('--settings', 'voiceover-applescript').result.state, 'paused');
+  assert.doesNotMatch(calls(), /--settings/);
+  const { result } = sync('--resume', '--settings', 'voiceover-applescript');
+  assert.equal(result.permission, 'voiceover-applescript');
+  assert.match(calls(), / sync --build 6 --resume --settings voiceover-applescript$/m);
+  assert.doesNotMatch(calls(), /--request| wait$/m);
+  assert.equal(existsSync(service), false);
 });
 
 test('desktop recovery reports the blocker and rechecks locks before switching', mac, (t) => {

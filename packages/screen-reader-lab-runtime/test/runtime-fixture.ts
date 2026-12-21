@@ -26,7 +26,12 @@ export function runtimeFixture(t: TestContext, mode: 'local' | 'hosted') {
   const deploy = new URL('../deploy/', import.meta.url);
   copyFileSync(new URL('./fake-tart.sh', import.meta.url), join(runtime, 'tart'));
   chmodSync(join(runtime, 'tart'), 0o700);
-  for (const name of ['managed-vm.sh', 'runtime-dependencies.json']) {
+  for (const name of [
+    'managed-vm.sh',
+    'runtime-dependencies.json',
+    'setup-voiceover.sh',
+    'start-voiceover.sh',
+  ]) {
     copyFileSync(new URL(name, deploy), join(host, name));
   }
   for (const name of ['bundled-worker.sh', 'install-worker.sh', `${mode}.sh`]) {

@@ -1,14 +1,11 @@
 import { lstatSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import {
-  createVoiceOverReservation,
-  checkVoiceOverPermissions,
-  voiceOverPermissionSchema,
-} from '@accesslint/voiceover';
+import { createVoiceOverReservation, voiceOverPermissionSchema } from '@accesslint/voiceover';
 import manifest from '../package.json' with { type: 'json' };
 import { PairingError } from './device-grant.js';
 import { checkRegistration, defaultFile, enroll, pairHosted } from './enrollment.js';
 import { serve, TunnelDnsError, waitForTunnel } from './hosted-service.js';
+import { checkGuestPermissions } from './permission-settings.js';
 import { renewWorker, syncWorker } from './worker-sync.js';
 import { verifyObserver } from './local.js';
 import {
@@ -21,19 +18,20 @@ import {
   workerCommand,
 } from './worker-arguments.js';
 
+const permissionOptions = { request: { type: 'string' }, settings: { type: 'string' } } as const;
 const commands = [
   workerCommand('version', '', {}),
   workerCommand('recover-desktop', '', {}),
   workerCommand('registration', '', {}),
   workerCommand('renew', '--build NUMBER', { build: { type: 'string' } }),
-  workerCommand('sync', '--build NUMBER [--resume] [--request NAME]', {
+  workerCommand('sync', '--build NUMBER [--resume] [--request NAME | --settings NAME]', {
     build: { type: 'string' },
     resume: { type: 'boolean' },
-    request: { type: 'string' },
+    ...permissionOptions,
   }),
-  workerCommand('permissions', '[--preview] [--request NAME]', {
+  workerCommand('permissions', '[--preview] [--request NAME | --settings NAME]', {
     preview,
-    request: { type: 'string' },
+    ...permissionOptions,
   }),
   workerCommand('enroll', '[--renew]', { renew }),
   workerCommand('pair', '', {}),
@@ -41,6 +39,28 @@ const commands = [
   workerCommand('wait', '', {}),
   ...observerCommands,
 ];
+
+function permissionAction(
+  { request, settings }: { request?: string; settings?: string },
+  usage: string,
+  preview: boolean,
+) {
+  if (request && settings) {
+    throw new UsageError(`Usage: ${usage}\nChoose either --request or --settings.`);
+  }
+  const permission = voiceOverPermissionSchema.optional().safeParse(request ?? settings);
+  if (!permission.success) {
+    throw new UsageError(
+      `Usage: ${usage}\nChoose one of ${voiceOverPermissionSchema.options.join(', ')}.`,
+    );
+  }
+
+  if (permission.data === 'screen-recording' && !preview) {
+    throw new UsageError(`Usage: ${usage}\nScreen Recording requires --preview.`);
+  }
+
+  return settings ? { settings: permission.data } : { request: permission.data };
+}
 
 function parse([name, ...args]: string[]) {
   const command = findCommand(commands, name);
@@ -55,14 +75,11 @@ function parse([name, ...args]: string[]) {
       return { name: 'renew', build: Number(build) } as const;
     }
     const { resume } = request.values;
-    const permission = voiceOverPermissionSchema.optional().safeParse(request.values.request);
-    if (!permission.success) {
-      throw new UsageError(`Usage: ${command.usage}`);
-    }
+    const action = permissionAction(request.values, command.usage, true);
 
     return {
       name: 'sync',
-      values: { build: Number(build), resume: !!resume, request: permission.data },
+      values: { build: Number(build), resume: !!resume, ...action },
     } as const;
   }
 
@@ -70,19 +87,10 @@ function parse([name, ...args]: string[]) {
     return request;
   }
 
-  const { preview, request: permission } = request.values;
-  const parsed = voiceOverPermissionSchema.optional().safeParse(permission);
-  if (!parsed.success) {
-    throw new UsageError(
-      `Usage: ${command.usage}\nChoose one of ${voiceOverPermissionSchema.options.join(', ')}.`,
-    );
-  }
+  const { preview } = request.values;
+  const action = permissionAction(request.values, command.usage, !!preview);
 
-  if (parsed.data === 'screen-recording' && !preview) {
-    throw new UsageError(`Usage: ${command.usage}\nScreen Recording requires --preview.`);
-  }
-
-  return { name: 'permissions', values: { preview, request: parsed.data } } as const;
+  return { name: 'permissions', values: { preview, ...action } } as const;
 }
 
 void runWorker(parse, async (command) => {
@@ -108,7 +116,7 @@ void runWorker(parse, async (command) => {
     case 'sync':
       return console.log(await syncWorker(defaultFile, join(__dirname, '../..'), command.values));
     case 'permissions':
-      return console.log(await checkVoiceOverPermissions(command.values));
+      return console.log(await checkGuestPermissions(command.values));
     case 'authorize':
     case 'verify':
       return verifyObserver(command.name === 'authorize', !!command.values.preview);

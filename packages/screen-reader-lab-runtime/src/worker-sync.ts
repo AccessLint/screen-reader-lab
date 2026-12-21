@@ -1,14 +1,14 @@
 import { lstatSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { checkVoiceOverPermissions, createVoiceOverReservation } from '@accesslint/voiceover';
+import { createVoiceOverReservation } from '@accesslint/voiceover';
 import { checkIn, checkRegistration, readEnrollment, startEnrollment } from './enrollment.js';
+import { checkGuestPermissions } from './permission-settings.js';
 import { pauseWorker, switchWorker } from './worker-service.js';
 
 type SyncOptions = {
   build: number;
   resume: boolean;
-  request?: NonNullable<Parameters<typeof checkVoiceOverPermissions>[0]>['request'];
-};
+} & Pick<NonNullable<Parameters<typeof checkGuestPermissions>[0]>, 'request' | 'settings'>;
 
 async function checkAssignment(path: string) {
   const enrollment = readEnrollment(path);
@@ -119,10 +119,10 @@ export async function renewWorker(
 export async function syncWorker(
   path: string,
   root: string,
-  { build, resume, request }: SyncOptions,
+  { build, resume, request, settings }: SyncOptions,
   operations = {
     reserve: createVoiceOverReservation,
-    permissions: checkVoiceOverPermissions,
+    permissions: checkGuestPermissions,
     activate: switchWorker,
   },
 ) {
@@ -132,7 +132,7 @@ export async function syncWorker(
       return assignment;
     }
     const permission = await operations
-      .permissions({ preview: true, request })
+      .permissions({ preview: true, request, settings })
       .catch(() => undefined);
     if (!permission) {
       return 'permission_check_failed';
