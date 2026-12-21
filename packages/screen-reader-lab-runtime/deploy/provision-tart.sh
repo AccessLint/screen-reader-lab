@@ -29,11 +29,13 @@ GUEST
 }
 
 check_worker() {
+  local retry='./scripts/screen-reader-lab local setup'
+  if [[ "$command" != doctor && ${2:-} != --preview ]]; then retry+=' --no-preview'; fi
   if ! "$tart" exec -i "$vm" "$worker" stdio </dev/null; then
-    fail "Could not start the worker over stdio in $vm. Run ./scripts/screen-reader-lab local setup."
+    fail "Could not start the worker over stdio in $vm. Run $retry."
   fi
   if ! "$tart" exec "$vm" "$worker" "$@"; then
-    fail "Check the permissions in $vm and rerun ./scripts/screen-reader-lab local setup${2:+ $2} in Terminal."
+    fail "Check the permissions in $vm and rerun $retry in Terminal."
   fi
 }
 
@@ -91,11 +93,14 @@ case "$command" in
     ;;
   doctor) check_worker verify ;;
   setup|reset)
-    shift
     if [[ -t 0 ]]; then
       echo "In $vm, the default username and password are both 'admin'. Never enter your Mac's password in the VM." >&2
     fi
-    setup "$@"
+    if [[ ${2:-} = --no-preview ]]; then
+      setup
+    else
+      setup --preview
+    fi
     ;;
 esac
 echo "VoiceOver is ready in $vm."

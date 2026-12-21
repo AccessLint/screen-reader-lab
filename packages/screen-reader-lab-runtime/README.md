@@ -39,9 +39,11 @@ For manual setup, run the following commands from the plugin directory in Termin
 ./scripts/screen-reader-lab local doctor
 ```
 
-Setup starts `accesslint-voiceover-local`, installs the matching worker, enables Safari WebDriver and checks the VoiceOver cursor. To include live preview from the first launch, run `./scripts/screen-reader-lab local setup --preview` when creating the VM.
+Setup starts `accesslint-voiceover-local`, installs the matching worker, enables Safari WebDriver and checks the VoiceOver cursor. It includes Screen Recording access for live preview by default. Setup does not capture any frames.
 
-On a fresh VM, setup turns off automatic webpage reading and tries to enable VoiceOver scripting, Automation and Accessibility for the signed observer. Only `--preview` includes Screen Recording locally. Setup checks the result even when stdin is closed. If it reports missing access, repeat the same command in Terminal to finish those steps.
+To skip Screen Recording, run `./scripts/screen-reader-lab local setup --no-preview`. The same option works with `local reset`. It skips the permission request and check for that run and leaves any existing approval in place.
+
+On a fresh VM, setup turns off automatic webpage reading and tries to enable VoiceOver scripting, Automation, Accessibility and live preview for the signed observer. Setup checks the result even when stdin is closed. If it reports missing access, repeat the same command in Terminal to finish those steps.
 
 MCP clients run `./scripts/screen-reader-lab local mcp` over stdio. Discovery lists the available tools without starting the VM.
 
@@ -52,7 +54,7 @@ Follow only the steps setup requests **inside the VM**. Existing VMs keep their 
 1. Allow **Screen Reader Lab observer** to control VoiceOver. If you missed the prompt, check **System Settings → Privacy & Security → Automation**.
 2. In **Privacy & Security → Accessibility**, turn on **Screen Reader Lab observer**. If prompted, allow **Device Control and Data Access**.
 3. In **VoiceOver Utility → General**, enable **Allow VoiceOver to be controlled with AppleScript**.
-4. With `--preview`, allow the observer under **Privacy & Security → Screen & System Audio Recording**.
+4. Unless you used `--no-preview`, allow the observer under **Privacy & Security → Screen & System Audio Recording**.
 
 If setup times out, rerun the same command to resume. Run `./scripts/screen-reader-lab local doctor` to diagnose an existing VM without requesting permissions.
 
@@ -99,7 +101,7 @@ On an Apple silicon Mac, `bun run package:desktop` builds the local ZIP and writ
 
 Both ZIPs bundle the [setup script](deploy/setup-voiceover.sh) used by the [GitHub Action](../../action.yml). The host sends it through Tart once, immediately after installing the worker in a newly cloned VM. The action runs it on the disposable runner with the project's installed observer. Both paths share the [VoiceOver startup checks](deploy/start-voiceover.sh). Tart needs no GitHub workflow or token.
 
-The script sets Safari GPU rendering and VoiceOver reading preferences before launch. The standard profile prepares the observer for VoiceOver testing. The preview profile adds Screen Recording. The hosted ZIP advertises `provisionsGuestPermissions` so the Mac app can explain these changes before downloading.
+The script sets Safari GPU rendering and VoiceOver reading preferences before launch. The default preview profile includes Screen Recording. The GitHub Action with `preview: false` and local setup with `--no-preview` use the standard profile to skip Screen Recording. The hosted ZIP advertises `provisionsGuestPermissions` so the Mac app can explain these changes before downloading.
 
 This image customization uses private macOS preferences and privacy databases. It requires the guest’s System Integrity Protection to be disabled already and checks the observer’s Developer ID, team and bundle identifier. It never disables protection or replaces an existing privacy decision. Development builds with an ad hoc signature use the guide. A successful script exit alone does not establish readiness. The worker must read the VoiceOver cursor and check Screen Recording when preview is requested.
 
@@ -107,7 +109,7 @@ This image customization uses private macOS preferences and privacy databases. I
 
 The hosted runtime advertises `supportsPermissionSettings` in `release.json`. Over JSONL, `authorize NAME` requests one permission and `verify` checks again without prompting. The guide can send `settings NAME` to open the corresponding pane or VoiceOver Utility inside the guest. During a worker update, `sync` accepts `--request NAME` or `--settings NAME`. A shortcut opens only if the named permission is still the next one needed.
 
-The observer calls `CGPreflightScreenCaptureAccess()` during passive checks. On an explicit Screen Recording request, it calls `CGRequestScreenCaptureAccess()` and stays open for three seconds if access is still pending. This gives macOS time to list the short-lived observer in System Settings. To test this fallback, create a local VM without preview and rerun setup with `--preview`. No screen capture is needed during setup.
+The observer calls `CGPreflightScreenCaptureAccess()` during passive checks. On an explicit Screen Recording request, it calls `CGRequestScreenCaptureAccess()` and stays open for three seconds if access is still pending. This gives macOS time to list the short-lived observer in System Settings. To test this fallback, create a local VM with `local setup --no-preview` and rerun `local setup` in Terminal.
 
 ## Publish a hosted runtime for the Mac app
 

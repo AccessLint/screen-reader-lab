@@ -98,12 +98,13 @@ test(
   },
 );
 
-test('new local VMs configure only the requested access before starting VoiceOver', mac, (t) => {
-  for (const preview of [false, true]) {
+test('new local VMs prepare and verify preview access by default', mac, (t) => {
+  for (const args of [[], ['--preview'], ['--no-preview']]) {
     const { home, ok, calls, payload } = harness(t);
     writeFileSync(join(home, 'pending'), '');
     writeFileSync(join(home, 'prepare-verified'), '');
-    ok('setup', ...(preview ? ['--preview'] : []));
+    ok('setup', ...args);
+    const preview = args[0] !== '--no-preview';
     const profile = preview ? 'preview' : 'standard';
     const log = calls();
     assert.deepEqual(
@@ -119,6 +120,29 @@ test('new local VMs configure only the requested access before starting VoiceOve
     );
     assert.doesNotMatch(log, /voiceover-worker authorize/);
   }
+});
+
+test('setup and reset reject conflicting preview options before touching Tart', mac, (t) => {
+  const { home, run, ok } = harness(t);
+  for (const command of ['setup', 'reset']) {
+    assert.match(ok(command, '--help'), /--no-preview/);
+    assert.equal(run(command, '--preview', '--no-preview').status, 2);
+  }
+  assert.equal(existsSync(join(home, 'calls')), false);
+});
+
+test('the opt-out applies to reset and the suggested setup retry', mac, (t) => {
+  const { home, run, ok, calls, payload } = harness(t);
+  ok('setup');
+  writeFileSync(join(home, 'pending'), '');
+  const previous = calls().length;
+  const failed = run('reset', '--no-preview');
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /local setup --no-preview in Terminal/);
+  const log = calls().slice(previous);
+  assert.ok(log.includes(`prepare-guest ${payload} standard\n`));
+  assert.match(log, /voiceover-worker verify$/m);
+  assert.doesNotMatch(log, /--preview/);
 });
 
 test('setup installs the bundled worker in an existing managed VM', mac, (t) => {
@@ -154,7 +178,10 @@ test('doctor and setup reuse a managed VM without replacing it', mac, (t) => {
   const log = calls().slice(previous);
   assert.doesNotMatch(log, /^clone |^rename |prepare-guest/m);
   assert.equal(log.match(/^run accesslint-voiceover-local$/gm)?.length, 1);
-  assert.equal(log.match(/voiceover-worker verify$/gm)?.length, 2);
+  assert.deepEqual(log.match(/voiceover-worker verify.*/g), [
+    'voiceover-worker verify',
+    'voiceover-worker verify --preview',
+  ]);
   assert.equal(readFileSync(join(config, local + '.mac'), 'utf8'), identity);
   assert.deepEqual(readdirSync(config), [local + '.mac']);
 });
@@ -229,7 +256,7 @@ test('failed guest preparation still checks access and resumes without reapplyin
   assert.equal(calls().match(/open -b com.apple.VoiceOver$/gm)?.length, 1);
   assert.equal(calls().match(/^clone /gm)?.length, 1);
   assert.equal(calls().match(/ prepare-guest /g)?.length, 1);
-  assert.equal(calls().match(/voiceover-worker verify$/gm)?.length, 2);
+  assert.equal(calls().match(/voiceover-worker verify --preview$/gm)?.length, 2);
 });
 
 test('interactive setup hands approval to the guest worker', mac, (t) => {
@@ -240,7 +267,7 @@ test('interactive setup hands approval to the guest worker', mac, (t) => {
   assert.match(output, /Never enter your Mac's password in the VM/);
   assert.match(output, /VoiceOver is ready/);
   assert.doesNotMatch(output, /Press Return|Private speech/);
-  assert.equal(calls().match(/voiceover-worker authorize$/gm)?.length, 1);
+  assert.equal(calls().match(/voiceover-worker authorize --preview$/gm)?.length, 1);
   ok('start');
 });
 
@@ -353,7 +380,7 @@ test('reset preserves the working VM after cleanup', mac, (t) => {
   }
   ok('reset');
   assert.match(calls(), new RegExp(`rename ${local} ${local}-backup-`));
-  assert.equal(calls().match(/ prepare-guest [a-f0-9]{64} standard$/gm)?.length, 2);
+  assert.equal(calls().match(/ prepare-guest [a-f0-9]{64} preview$/gm)?.length, 2);
   ok('stop');
   writeFileSync(join(home, local, 'id'), 'other');
   assert.notEqual(run('start').status, 0);

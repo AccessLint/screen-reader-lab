@@ -23,7 +23,7 @@ The [setup action](action.yml) prepares Safari WebDriver and VoiceOver for the n
 
 Install [`@accesslint/voiceover`](packages/voiceover/README.md) 1.3.0 or later as a project dependency and commit the lockfile. Use a fresh GitHub-hosted Apple silicon Mac with a logged-in desktop. Run setup once after installing dependencies and before starting Safari or VoiceOver.
 
-Replace `FULL_COMMIT_SHA` with a reviewed commit of this repository that contains `action.yml`. See the [smoke test workflow](.github/workflows/setup-voiceover.yml) for a local checkout example.
+The example uses the planned `v1` release tag. The [smoke test workflow](.github/workflows/setup-voiceover.yml) shows how to test a local checkout before release.
 
 ```yaml
 name: VoiceOver tests
@@ -35,21 +35,21 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - run: npm ci
-      - uses: AccessLint/screen-reader-lab@FULL_COMMIT_SHA
+      - uses: AccessLint/screen-reader-lab@v1
       - run: npm test
 ```
 
 | Input | Default | When to use it |
 | --- | --- | --- |
 | `working-directory` | `.` | Point to the directory containing `node_modules/@accesslint/voiceover` if dependencies are installed in a subdirectory. |
-| `preview` | `false` | Set to `true` if your tests need permission to capture Safari window previews. Setup checks access without taking a screenshot. |
+| `preview` | `true` | Set to `false` to skip Screen Recording permission for Safari window previews. Setup checks access without taking a screenshot. |
 
 The action checks the observer's Developer ID signature and notarization, enables AppleScript control of VoiceOver, turns off automatic webpage reading and prepares Automation and Accessibility for that observer. It starts VoiceOver and verifies a cursor read before returning. Run desktop tests serially and keep the Safari test window in front.
 

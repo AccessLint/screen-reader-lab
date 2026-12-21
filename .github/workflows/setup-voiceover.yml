@@ -24,11 +24,11 @@ jobs:
         working-directory: tests/voiceover-packages
     steps:
       - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: '24'
           package-manager-cache: false
@@ -39,6 +39,12 @@ jobs:
         uses: ./
         with:
           working-directory: tests/voiceover-packages
+      - name: Verify default preview access without capturing a frame
+        run: |
+          node --input-type=module <<'NODE'
+          import { authorizePreview } from '@accesslint/voiceover';
+          await authorizePreview({ prompt: false });
+          NODE
       - name: Read and move the VoiceOver cursor on a local Safari page
         run: node sdk-live.mts
       - name: Verify the desktop lock was released

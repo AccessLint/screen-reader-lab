@@ -5,8 +5,8 @@ inputs:
     description: Project directory containing node_modules/@accesslint/voiceover.
     default: '.'
   preview:
-    description: Include Screen Recording permission for Safari window previews.
-    default: 'false'
+    description: Set to false to skip Screen Recording permission for Safari window previews.
+    default: 'true'
 runs:
   using: composite
   steps:
