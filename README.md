@@ -17,13 +17,19 @@ In Claude Code, run the following command to install [Screen Reader Lab](plugins
 | [`@accesslint/voiceover-playwright`](packages/voiceover-playwright/README.md) | Run a VoiceOver session in a Playwright test. |
 | [`@accesslint/voiceover-vitest`](packages/voiceover-vitest/README.md) | Run a VoiceOver session in a Vitest test. |
 
+## Use a temporary Mac with Screen Reader Lab
+
+If your AccessLint account has GitHub Actions access, install [Screen Reader Lab](https://github.com/apps/screen-reader-lab/installations/new) on the repository that will pay for macOS minutes. Ask the Claude or ChatGPT setup skill to open a workflow PR for that repository. Review the [one-file change](plugins/screen-reader-lab/README.md#set-up-a-test) and approve the draft PR creation using your local GitHub CLI account.
+
+The PR pins the [reusable workflow](.github/workflows/voiceover-session.yml) to a full commit SHA. After you merge, confirm each launch separately. The App dispatches only a request ID. The workflow checks out its own code at the pinned revision and uses GitHub OIDC to claim the approved page. It requires no repository secrets, disables live preview and uploads no recordings.
+
 ## Run VoiceOver tests in GitHub Actions
 
 The [setup action](action.yml) prepares Safari WebDriver and VoiceOver for the next step in your job. Your tests choose the pages, run the assertions and close their sessions. The action needs no AccessLint account, pairing code or repository secrets.
 
 Install [`@accesslint/voiceover`](packages/voiceover/README.md) 1.3.0 or later as a project dependency and commit the lockfile. Use a fresh GitHub-hosted Apple silicon Mac with a logged-in desktop. Run setup once after installing dependencies and before starting Safari or VoiceOver.
 
-The example uses the planned `v1` release tag. The [smoke test workflow](.github/workflows/setup-voiceover.yml) shows how to test a local checkout before release.
+The [smoke test workflow](.github/workflows/setup-voiceover.yml) exercises the action against a local Safari fixture. Selecting VoiceOver Utility in Finder gives the cursor a target on a fresh desktop.
 
 ```yaml
 name: VoiceOver tests
@@ -32,7 +38,7 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -42,6 +48,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci
+      - run: /usr/bin/open -R "/System/Applications/Utilities/VoiceOver Utility.app"
       - uses: AccessLint/screen-reader-lab@v1
       - run: npm test
 ```

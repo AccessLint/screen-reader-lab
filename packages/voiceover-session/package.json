@@ -1,0 +1,14 @@
+{
+  "name": "@accesslint/voiceover-session",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@accesslint/voiceover": "1.3.0"
+  }
+}
