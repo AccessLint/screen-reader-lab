@@ -35,6 +35,7 @@ class WorkflowPrTest(unittest.TestCase):
         self.branch = None
         self.head_after_push = self.child
         self.pulls = []
+        self.scopes = "repo, workflow"
         self.posts = []
         self.fail = None
         stack = contextlib.ExitStack()
@@ -62,6 +63,11 @@ class WorkflowPrTest(unittest.TestCase):
         data = self.reply(method, path)
         if data is None:
             return subprocess.CompletedProcess(args, 1, "", "gh: Not Found (HTTP 404)")
+        if path == "user":
+            self.assertEqual(args[7:], ["--include"])
+            header = f"X-Oauth-Scopes: {self.scopes}\r\n" if self.scopes is not None else ""
+            body = f"HTTP/2.0 200 OK\r\n{header}\r\n{json.dumps(data)}"
+            return subprocess.CompletedProcess(args, 0, body, "")
         return subprocess.CompletedProcess(args, 0, json.dumps(data), "")
 
     def reply(self, method, path):
@@ -116,6 +122,16 @@ class WorkflowPrTest(unittest.TestCase):
             self.assertIn(item, output)
         for item in ("secrets:", "contents: write", "pull_request:", "push:", "actions/checkout"):
             self.assertNotIn(item, output)
+
+    def test_missing_workflow_scope_warns_at_preview_and_stops_before_any_write(self):
+        self.scopes = "repo, read:org"
+        self.assertIn("gh auth refresh", self.run_cli())
+        self.run_cli("--create", self.preview(), error="lacks the workflow scope")
+        self.assertEqual(self.posts, [])
+
+    def test_no_oauth_header_leaves_fine_grained_permissions_to_github(self):
+        self.scopes = None
+        self.assertIn(PR, self.run_cli("--create", self.preview()))
 
     def test_approval_adds_only_the_reviewed_file_in_a_draft_pr(self):
         output = self.run_cli("--create", self.preview())

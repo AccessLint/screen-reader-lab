@@ -22,6 +22,8 @@ class Stop(Exception):
 
 def github(path, payload=None, missing=False):
     args = ["gh", "api", "--hostname", "github.com", "--method", "POST" if payload else "GET", path]
+    if path == "user":
+        args.append("--include")
     if payload:
         args += ["--input", "-"]
     environment = {**os.environ, "GH_PROMPT_DISABLED": "1", "GH_NO_UPDATE_NOTIFIER": "1"}
@@ -36,6 +38,13 @@ def github(path, payload=None, missing=False):
         if "(HTTP 401)" in result.stderr:
             raise Stop("Sign in locally with gh auth login --hostname github.com and check your account.")
         raise Stop("GitHub did not confirm the request. Check gh auth status and inspect the repository before retrying.")
+    if path == "user":
+        headers, separator, body = result.stdout.replace("\r\n", "\n").partition("\n\n")
+        if not separator:
+            raise Stop("GitHub did not confirm the local account. Check gh auth status.")
+        scopes = next((line.partition(":")[2] for line in headers.splitlines()
+                       if line.lower().startswith("x-oauth-scopes:")), None)
+        return json.loads(body), scopes is None or "workflow" in {item.strip() for item in scopes.split(",")}
     return json.loads(result.stdout)
 
 
@@ -75,10 +84,10 @@ jobs:
 """
 
 
-def inspect_repository(name):
+def inspect_repository(name, creating=False):
     if not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", name) or name.split("/")[1] in (".", ".."):
         raise Stop("Specify the GitHub.com repository as OWNER/REPO.")
-    user = github("user")
+    user, workflow_scope = github("user")
     path = f"repos/{name}"
     repo = github(path)
     if repo["full_name"].lower() != name.lower() or repo["archived"] or repo["disabled"]:
@@ -108,6 +117,13 @@ def inspect_repository(name):
     print(f"Review the runner at https://github.com/{RUNNER}/blob/{sha}/{SHARED}")
     print("Setup does not launch VoiceOver. Existing repository CI may run on push or PR.")
     print("Future launches may incur macOS Actions charges for the repository owner.")
+    if not workflow_scope:
+        message = ("Your GitHub CLI login lacks the workflow scope. Review the requested permissions and, "
+                   "if you agree, run gh auth refresh --hostname github.com --scopes workflow locally. "
+                   "Then preview again. This does not change the Screen Reader Lab App permissions.")
+        if creating:
+            raise Stop(message)
+        print(message)
     return path, base, commit, content, sha, review
 
 
@@ -136,7 +152,7 @@ def main():
     parser.add_argument("repository", metavar="OWNER/REPO")
     parser.add_argument("--create", metavar="REVIEW_ID")
     args = parser.parse_args()
-    plan = inspect_repository(args.repository)
+    plan = inspect_repository(args.repository, creating=bool(args.create))
     if not plan:
         return
     if not args.create:
