@@ -38,8 +38,6 @@ import { acquireDesktopLock, createDesktopJournal } from './desktop-lock';
 import { createSafariTarget } from './safari-target';
 import { NavigationBlocked } from './safari-navigation';
 
-const idleMs = 60_000;
-const lifetimeMs = 300_000;
 const startupMs = 180_000;
 const commandLimit = 256;
 
@@ -83,11 +81,20 @@ export async function openLocalSession(
   input: VoiceOverTarget,
   {
     signal: openingSignal,
+    idleMs = 60_000,
+    lifetimeMs = 300_000,
     backend,
     navigation = 'exact-url',
     isolated,
   }: VoiceOverSessionOptions = {},
 ) {
+  if (!Number.isSafeInteger(idleMs) || idleMs < 1 || idleMs > 330_000) {
+    throw new RangeError('idleMs must be an integer from 1 to 330000 milliseconds.');
+  }
+
+  if (!Number.isSafeInteger(lifetimeMs) || lifetimeMs < 1 || lifetimeMs > 540_000) {
+    throw new RangeError('lifetimeMs must be an integer from 1 to 540000 milliseconds.');
+  }
   const target = parseTarget(input);
   openingSignal?.throwIfAborted();
   if (backend !== undefined && backend !== 'apple-events') {

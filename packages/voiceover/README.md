@@ -166,7 +166,7 @@ const speech = await withVoiceOver(
 );
 ```
 
-The session stops on cancellation and the promise rejects after cleanup. For manual cancellation, pass an `AbortController`'s signal and call `controller.abort()` when you want to stop. The session also expires on its own after 60 seconds idle or five minutes from startup.
+The session stops on cancellation and the promise rejects after cleanup. For manual cancellation, pass an `AbortController`'s signal and call `controller.abort()` when you want to stop. Sessions expire after 60 seconds idle or five minutes from startup by default. Pass `idleMs` and `lifetimeMs` to `openVoiceOver` or `withVoiceOver` to change these limits. Both accept positive integer milliseconds, up to 330,000 for inactivity and 540,000 for the entire session. The first deadline reached closes the session.
 
 ### Command receipts
 

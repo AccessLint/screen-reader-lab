@@ -23,6 +23,8 @@ export type VoiceOverNavigationApproval = (
 export type VoiceOverSessionOptions = {
   signal?: AbortSignal;
   isolated?: boolean;
+  idleMs?: number;
+  lifetimeMs?: number;
   /** @deprecated All sessions use Apple Events. */
   backend?: VoiceOverBackend;
   navigation?:

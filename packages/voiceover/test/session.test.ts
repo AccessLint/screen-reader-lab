@@ -259,6 +259,39 @@ test.skipIf(process.platform !== 'darwin')(
   },
 );
 
+for (const [name, options, idleMs, lifetimeMs] of [
+  ['default', {}, 60_000, 300_000],
+  ['custom', { idleMs: 330_000, lifetimeMs: 540_000 }, 330_000, 540_000],
+] as const) {
+  test(`${name} timeouts set independent idle and session deadlines`, async () => {
+    desktop('com.apple.Safari');
+    const start = Date.now();
+    await withVoiceOver(
+      url,
+      (session) => {
+        const { expiresAt, idleExpiresAt } = session.status();
+        const now = Date.now();
+        expect(expiresAt).toBeGreaterThanOrEqual(start + lifetimeMs);
+        expect(expiresAt).toBeLessThanOrEqual(now + lifetimeMs);
+        expect(idleExpiresAt).toBeGreaterThanOrEqual(start + idleMs);
+        expect(idleExpiresAt).toBeLessThanOrEqual(now + idleMs);
+      },
+      options,
+    );
+  });
+}
+
+test('invalid timeouts fail before prompting for desktop access', async () => {
+  const { preflight } = desktop('com.apple.Safari');
+  for (const value of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+    await expect(openVoiceOver(url, { idleMs: value })).rejects.toThrow('idleMs');
+    await expect(openVoiceOver(url, { lifetimeMs: value })).rejects.toThrow('lifetimeMs');
+  }
+  await expect(openVoiceOver(url, { idleMs: 330_001 })).rejects.toThrow('idleMs');
+  await expect(openVoiceOver(url, { lifetimeMs: 540_001 })).rejects.toThrow('lifetimeMs');
+  expect(preflight).not.toHaveBeenCalled();
+});
+
 test('Safari uses the observer by default and keeps cursor text separate from speech', async () => {
   const { create, state, lock } = desktop('com.apple.Safari');
   const session = await withVoiceOver(url, async (session) => {
