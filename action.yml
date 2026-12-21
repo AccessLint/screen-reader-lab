@@ -16,3 +16,9 @@ runs:
       env:
         PREVIEW: ${{ inputs.preview }}
       run: /bin/bash "$GITHUB_ACTION_PATH/packages/screen-reader-lab-runtime/deploy/setup-voiceover.sh" prepare-runner "$PREVIEW"
+    - name: Report VoiceOver process status
+      if: ${{ !cancelled() && runner.environment == 'github-hosted' && runner.os == 'macOS' && runner.arch == 'ARM64' }}
+      shell: bash
+      run: |
+        status=$(/usr/bin/lsappinfo info -only pid -only isregistered -only isready -only isstopped -long com.apple.VoiceOver) || status=
+        echo "${status:-VoiceOver process status unavailable.}"
