@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 const worker = 'packages/voiceover-session';
@@ -12,12 +12,11 @@ const run = job.steps.find((step) => step.run?.includes('node session.mjs'));
 const release = 'a'.repeat(40);
 const request = '2f3096e8-186b-4f86-b25a-0c3a883f5ced';
 
-test('the setup helper generates a pinned, dispatch-only caller for the shared request', () => {
-  const caller = Bun.YAML.parse(execFileSync('python3', [
-    '-I', '-c',
-    "import runpy, sys; print(runpy.run_path(sys.argv[1])['workflow'](sys.argv[2]))",
-    'plugins/screen-reader-lab/skills/setup/scripts/workflow_pr.py', release,
-  ], { encoding: 'utf8' }));
+test('the setup skill provides a pinned, dispatch-only caller for the shared request', () => {
+  const skill = readFileSync('plugins/screen-reader-lab/skills/setup/SKILL.md', 'utf8');
+  const template = skill.match(/```yaml\n([\s\S]+?)\n```/)[1];
+  const caller = Bun.YAML.parse(template.replaceAll('WORKFLOW_SHA', release));
+  expect(caller.name).toBe(`Screen Reader Lab @ ${release}`);
   expect(caller.on).toEqual({ workflow_dispatch: shared.on.workflow_call });
   expect(caller.jobs).toEqual({
     voiceover: {
