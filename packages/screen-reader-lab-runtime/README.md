@@ -1,6 +1,6 @@
 # Screen Reader Lab Runtime
 
-Test Safari with VoiceOver locally or [through AccessLint](#use-the-hosted-mcp).
+Test Safari with VoiceOver using the [hosted MCP](#use-the-hosted-mcp) or a [local plugin](#install-the-plugin).
 
 Each runtime ZIP includes one `./scripts/screen-reader-lab` CLI. The plugin uses `local` to manage the VM and serve MCP over stdio. The Mac app uses `hosted` to manage a dedicated VM and connect it to AccessLint. Run `./scripts/screen-reader-lab --help` to see the commands in your installation.
 
@@ -26,7 +26,7 @@ claude plugin marketplace add AccessLint/skills
 claude plugin install screen-reader-lab-local@accesslint
 ```
 
-Both plugins download the same 64 MB runtime on first launch and verify its SHA-256 before extracting it. For a standalone installation, follow the instructions included in your [desktop ZIP](https://github.com/AccessLint/skills/releases).
+Both plugins download the same 64 MB runtime on first launch and verify its SHA-256 before extracting it.
 
 Choose setup after installation or ask in a new local chat.
 
@@ -80,14 +80,9 @@ Leave it open and ask your agent to test `http://127.0.0.1:3000/`. Press Ctrl-C 
 
 ## Use the hosted MCP
 
-For manual setup, use `screen-reader-lab-hosted-runtime-darwin-arm64.zip` from the [Screen Reader Lab Runtime workflow](https://github.com/AccessLint/screen-reader-lab/actions/workflows/screen-reader-lab-runtime.yml). Verify the archive against its SHA-256 file and extract it to a permanent folder. In that folder on your Mac, run these commands one at a time.
+Follow the [VoiceOver setup guide](https://www.accesslint.com/help/test-with-voiceover/) to pair your Mac, approve websites and connect ChatGPT, Claude or Codex to `https://mcp.accesslint.com/mcp`. In Claude, you can also use the [Screen Reader Lab plugin](../../plugins/screen-reader-lab/README.md) with a paired or temporary Mac.
 
-```sh
-./scripts/screen-reader-lab hosted setup
-./scripts/screen-reader-lab hosted connect
-```
-
-Hosted setup includes Screen Recording for live preview. Approve any remaining requests inside `accesslint-voiceover-hosted`. Run `connect` in Terminal and keep the pairing code private. Enter it in AccessLint under **Settings → Connect a Mac** and approve your test websites. Add `https://mcp.accesslint.com/mcp` to the client. See `./scripts/screen-reader-lab hosted --help` and the [hosted setup guide](deploy/desktop/hosted-readme.md) for service controls and diagnostics.
+For service controls and diagnostics on a paired Mac, see [Manage the service](deploy/desktop/hosted-readme.md#manage-the-service).
 
 ## Build from the workspace
 
