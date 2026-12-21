@@ -115,7 +115,15 @@ class WorkflowPrTest(unittest.TestCase):
     def test_preview_uses_only_local_gh_and_an_anonymous_release_lookup(self):
         output = self.run_cli()
         self.assertEqual(self.posts, [])
-        self.url.assert_called_once_with(RELEASE, timeout=10)
+        self.url.assert_called_once()
+        request, = self.url.call_args.args
+        self.assertEqual(self.url.call_args.kwargs, {"timeout": 10})
+        self.assertEqual(request.full_url, RELEASE)
+        self.assertEqual(request.get_method(), "GET")
+        self.assertEqual(dict(request.header_items()), {
+            "User-agent": "ScreenReaderLab-Setup/1.0 (+https://github.com/AccessLint/screen-reader-lab)",
+            "Accept": "application/json",
+        })
         for item in ("octocat", REPOSITORY, BRANCH, "stable", WORKFLOW, "Review ID:", "charges",
                      f"uses: {REUSABLE}@{self.sha}", "workflow_dispatch:", "request_id: ${{ inputs.request_id }}",
                      "id-token: write", "contents: read"):
