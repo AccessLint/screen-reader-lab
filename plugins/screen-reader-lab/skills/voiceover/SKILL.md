@@ -10,15 +10,15 @@ Use Screen Reader Lab through `https://mcp.accesslint.com/mcp` in the selected a
 
 ## Choose the session
 
-For Mac availability alone, follow [setup](../setup/SKILL.md) and stop. For an existing session, use its own `sessionId` for status, commands and cleanup. Resolve ambiguity with the user. A status or close request never requires a new launch. For a fixed synthetic test, use the [separate demonstration workflow](#fixed-demonstration).
+For Mac availability alone, follow [setup](../setup/SKILL.md) and stop. For an existing session, use its own `sessionId` for status, commands and cleanup. Resolve ambiguity with the user. A status or close request never requires a new launch.
 
 For a new page test, ask for the exact HTTP or HTTPS URL if missing. Call `voiceover_workers_list` with that `url` first, preserving the trailing slash. AccessLint upgrades HTTP to HTTPS unless the paired Mac allows HTTP. For temporary Macs, show the user the HTTPS destination when asking for confirmation. For missing tools or unknown inventory, check the [connection](../setup/SKILL.md). A `pairedStatus` of `legacy` can still use the paired route.
 
 Honor a requested Mac or route. For paired-only or cloud-only requests, stop if that route is unavailable. Choose a route automatically only when the user left it open.
 
 - **Restrictions.** For `approval_required`, share the returned `approvalUrl` and repeat discovery after the user updates the rules. Stop on a blocked paired URL, revoked access or unverified cleanup. A cloud reason of `blocked` makes the page ineligible for cloud testing even with new rules. Never change the URL, Mac or account to bypass a refusal.
-- **Paired Mac.** Prefer this route. Use `url` alone for the workspace default or automatic selection. Add the returned string `workerId` only for a specifically requested Mac. Clarify duplicate names. If the requested Mac is missing or unavailable, report that and stop. Omit `target` and `confirmed`.
-- **Temporary Mac.** Consider this route only when explicitly requested or when automatic selection finds no paired Mac available because it is absent, offline or busy. Require `cloud.approved: true` for this URL and verify the configured customer repository from the connection. If either is unavailable or the billing context conflicts, stop and explain. Name the repository and exact HTTPS destination. Explain that the job uses the repository owner’s GitHub Actions minutes and may incur charges. Get explicit permission for **one launch** each time. Use `url`, `target: "cloud"` and `confirmed: true`, omitting `workerId`. Cloud pages and redirects require approved public HTTPS addresses with simple paths, without credentials, ports, queries or fragments.
+- **Paired Mac.** Prefer this route. Use `url` alone for the workspace default or automatic selection. Add the returned string `workerId` only for a specifically requested Mac. Clarify duplicate names. If the requested Mac is missing or unavailable, report that and stop. Omit `target`, `repository` and `confirmed`.
+- **Temporary Mac.** Consider this route only when explicitly requested or when automatic selection finds no paired Mac available because it is absent, offline or busy. Require `cloud.approved: true` for this URL and choose the exact `owner/repo` from `cloud.repositories`. Ask which repository if ambiguous. If either is unavailable or the billing context conflicts, stop and explain. Name the repository and exact HTTPS destination. Explain that the job uses the repository owner’s GitHub Actions minutes and may incur charges. Get explicit permission for **one launch** each time. Use `url`, `target: "cloud"`, the exact `repository` and `confirmed: true`, omitting `workerId`. Cloud pages and redirects require approved public HTTPS addresses with simple paths, without credentials, ports, queries or fragments.
 
 Call `voiceover_session_open` **once** with the chosen arguments. Keep any returned ID with this URL. While `phase` is `opening`, poll `voiceover_session_status` with that ID. Respect rate limits. Wait for `ready` before sending commands. On failed or interrupted startup, report the reason and proceed to cleanup if you have an ID. Never retry a launch or fall back to another Mac, even after a timeout.
 
@@ -50,7 +50,3 @@ Report the page, Mac when known, steps in order and cleanup result. Distinguish 
 - `action-sample` can include delayed speech. `dispatch: sent` confirms delivery only. Compare the control before and after activation.
 
 Exclude the runtime's `AccessLint VoiceOver <uuid>` window marker. Limit conclusions to what was tested.
-
-## Fixed demonstration
-
-For an existing run, use only `voiceover_runner_test_status` with its own `sessionId`. Start a fixed demonstration only if explicitly requested and available in the verified customer repository. Confirm the repository and permission to use its GitHub Actions minutes for one sample run before calling `voiceover_runner_test` once with `{}`. Check status until complete. Report the ID, status and conclusion. Never retry the launch or substitute this demonstration for a URL test.

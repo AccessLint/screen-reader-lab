@@ -6,10 +6,14 @@ on:
       runner:
         description: GitHub-hosted Apple silicon Mac
         type: choice
-        default: macos-26
+        default: xcode-27
         options:
           - macos-26
           - xcode-27
+      preview:
+        description: Verify Screen Recording permission for preview
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -21,32 +25,38 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: tests/voiceover-packages
+        working-directory: packages/voiceover-session
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Set up Node.js
-        uses: actions/setup-node@v7.2.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          node-version: '24'
+          node-version: '24.24.0'
           package-manager-cache: false
-      - name: Install the published SDK in the test project
+      - name: Install the locked VoiceOver SDK
         id: sdk
-        run: npm install --workspaces=false --no-save --ignore-scripts --no-audit --no-fund @accesslint/voiceover@1.3.0
+        run: npm ci --workspaces=false --ignore-scripts --no-audit --no-fund --logs-max=0
+      - name: Select VoiceOver Utility in Finder for the initial cursor check
+        run: /usr/bin/open -R "/System/Applications/Utilities/VoiceOver Utility.app"
       - name: Set up VoiceOver
         uses: ./
         with:
-          working-directory: tests/voiceover-packages
-      - name: Verify default preview access without capturing a frame
+          working-directory: packages/voiceover-session
+          preview: ${{ inputs.preview }}
+      - name: Verify preview access without capturing a frame
+        if: inputs.preview
         run: |
           node --input-type=module <<'NODE'
           import { authorizePreview } from '@accesslint/voiceover';
           await authorizePreview({ prompt: false });
           NODE
       - name: Read and move the VoiceOver cursor on a local Safari page
-        run: node sdk-live.mts
+        run: |
+          cp "$GITHUB_WORKSPACE"/tests/voiceover-packages/{sdk-live.mts,safari-fixture.ts} .
+          node sdk-live.mts
       - name: Verify the desktop lock was released
         if: always() && steps.sdk.outcome == 'success'
         run: node_modules/.bin/voiceover-diagnostics status | jq -e '.state == "free"' >/dev/null

@@ -25,7 +25,9 @@ From a checkout, use `claude plugin marketplace add ./` at the repository root f
 
 **Paired Mac.** Open [Screen Reader Lab for Mac](https://github.com/AccessLint/screen-reader-lab-mac/releases/latest) and follow the setup guide inside the virtual Mac. Choose **Connect to AccessLint** and enter the pairing code only in AccessLint. You’ll need Apple silicon, macOS 26 or later and an initial download of about 27 GB. Keep the Mac awake and the virtual Mac signed in.
 
-**GitHub Actions.** Use a repository where your team has configured the Screen Reader Lab workflow. Before each launch, confirm the repository and the approved public HTTPS page. The workflow uses the repository owner’s GitHub Actions minutes and may incur charges. Temporary Macs support navigation and activation. Use a paired Mac for text entry.
+**GitHub Actions.** Ask “Set up GitHub Actions for OWNER/REPO and open a draft workflow PR.” Install [Screen Reader Lab](https://github.com/apps/screen-reader-lab/installations/new) on that repository. The setup skill uses Python 3 and your local GitHub CLI account to preview a one-file change and open the PR after approval. It leaves your checkout untouched. In a chat without terminal access, save [workflow_pr.py](skills/setup/scripts/workflow_pr.py) and run `python3 -I workflow_pr.py OWNER/REPO` locally. Review the proposed workflow and rerun with `--create REVIEW_ID`. Setup stops if a verified runner release is unavailable. Review and merge the PR, then ask Claude to check the connection again.
+
+Before each launch, confirm the repository and the approved public HTTPS page. The workflow uses the repository owner’s GitHub Actions minutes and may incur charges. Temporary Macs support navigation and activation. Use a paired Mac for text entry.
 
 ## Try these prompts
 

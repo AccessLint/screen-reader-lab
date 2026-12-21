@@ -62,6 +62,12 @@
         "@playwright/test": "^1.50.0",
       },
     },
+    "packages/voiceover-session": {
+      "name": "@accesslint/voiceover-session",
+      "dependencies": {
+        "@accesslint/voiceover": "1.4.0",
+      },
+    },
     "packages/voiceover-vitest": {
       "name": "@accesslint/voiceover-vitest",
       "version": "1.0.0",
@@ -83,6 +89,8 @@
     "@accesslint/voiceover": ["@accesslint/voiceover@workspace:packages/voiceover"],
 
     "@accesslint/voiceover-playwright": ["@accesslint/voiceover-playwright@workspace:packages/voiceover-playwright"],
+
+    "@accesslint/voiceover-session": ["@accesslint/voiceover-session@workspace:packages/voiceover-session"],
 
     "@accesslint/voiceover-vitest": ["@accesslint/voiceover-vitest@workspace:packages/voiceover-vitest"],
 

@@ -1,0 +1,77 @@
+name: Screen Reader Lab session
+
+on:
+  workflow_call:
+    inputs:
+      request_id:
+        description: Screen Reader Lab request ID
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  session:
+    if: github.event_name == 'workflow_dispatch' && github.actor == 'screen-reader-lab[bot]' && github.run_attempt == '1'
+    runs-on: xcode-27
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Validate the session request and runner revision
+        env:
+          REQUEST_ID: ${{ inputs.request_id }}
+          WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: |
+          echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+          [[ "$WORKFLOW_REPOSITORY" == AccessLint/screen-reader-lab ]] || exit 1
+          [[ "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          [[ "$REQUEST_ID" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$ ]] || exit 1
+      - name: Check out Screen Reader Lab at the reusable workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install the locked VoiceOver SDK
+        id: sdk
+        working-directory: packages/voiceover-session
+        run: |
+          unset ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_RUNTIME_TOKEN
+          npm ci --workspaces=false --ignore-scripts --no-audit --no-fund --logs-max=0
+      - name: Select VoiceOver Utility in Finder for the initial cursor check
+        run: /usr/bin/open -R "/System/Applications/Utilities/VoiceOver Utility.app"
+      - name: Set up Safari and VoiceOver
+        uses: ./
+        timeout-minutes: 2
+        with:
+          working-directory: packages/voiceover-session
+          preview: 'false'
+      - name: Run the approved VoiceOver session
+        working-directory: packages/voiceover-session
+        env:
+          REQUEST_ID: ${{ inputs.request_id }}
+        run: |
+          if ! node session.mjs >/dev/null 2>&1; then
+            echo "::error::VoiceOver session failed. Check the session status in AccessLint."
+            exit 1
+          fi
+      - name: Verify the desktop lock was released
+        if: always() && steps.sdk.outcome == 'success'
+        working-directory: packages/voiceover-session
+        timeout-minutes: 1
+        run: |
+          unset ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_RUNTIME_TOKEN
+          if ! node_modules/.bin/voiceover-diagnostics status 2>/dev/null | jq -e '.state == "free"' >/dev/null 2>&1; then
+            echo "::error::Could not confirm the VoiceOver desktop lock was released."
+            exit 1
+          fi
