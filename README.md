@@ -1,35 +1,39 @@
-# AccessLint screen reader automation
+# Screen Reader Lab
 
-Use [Screen Reader Lab](packages/screen-reader-lab-runtime/README.md) to test websites with macOS VoiceOver, or automate tests in TypeScript, Playwright, or Vitest.
+Check what macOS VoiceOver announces as you navigate headings, follow links and use form controls in Safari.
 
-To run your own tests on a GitHub-hosted Mac, use the [VoiceOver setup action](#run-voiceover-tests-in-github-actions).
+## Test with an assistant
 
-In Claude Code, run the following command to install [Screen Reader Lab](plugins/screen-reader-lab/README.md) for a paired or temporary Mac. To run a VM directly on your Mac, use the [local plugin](packages/screen-reader-lab-runtime/README.md#install-the-plugin).
+- [Run locally with Codex or Claude Code](packages/screen-reader-lab-runtime/README.md#install-the-plugin). The plugin creates a virtual machine on your Apple silicon Mac running macOS 26 or later.
+- [Connect ChatGPT, Claude or Codex to AccessLint](packages/screen-reader-lab-runtime/README.md#use-the-hosted-mcp) to test approved pages on a paired Mac or a [temporary Mac](#use-a-temporary-mac-with-screen-reader-lab).
+
+In Claude Code, install the [hosted plugin](plugins/screen-reader-lab/README.md), then sign in to AccessLint through `/mcp`.
 
 ```text
 /plugin install screen-reader-lab --marketplace AccessLint/screen-reader-lab
 ```
 
-| Package | Use it to |
-| --- | --- |
-| [`@accesslint/screen-reader-lab-runtime`](packages/screen-reader-lab-runtime/README.md) | Ask an MCP client to read and move the VoiceOver cursor in Safari on a local Tart VM or through AccessLint. |
-| [`@accesslint/voiceover`](packages/voiceover/README.md) | Navigate Safari or a foreground macOS app with VoiceOver and read its speech from TypeScript. |
-| [`@accesslint/voiceover-playwright`](packages/voiceover-playwright/README.md) | Run a VoiceOver session in a Playwright test. |
-| [`@accesslint/voiceover-vitest`](packages/voiceover-vitest/README.md) | Run a VoiceOver session in a Vitest test. |
+### Use a temporary Mac with Screen Reader Lab
 
-## Use a temporary Mac with Screen Reader Lab
+Temporary Macs require GitHub Actions access in AccessLint and a verified runner release. Each session uses the repository owner's GitHub Actions minutes and may incur charges.
 
-If your AccessLint account has GitHub Actions access, install [Screen Reader Lab](https://github.com/apps/screen-reader-lab/installations/new) on the repository that will pay for macOS minutes. Ask the Claude or ChatGPT setup skill to open a workflow PR for that repository. Review the [one-file change](plugins/screen-reader-lab/README.md#set-up-a-test) and approve the draft PR creation using your local GitHub CLI account.
+1. [Install the GitHub App](https://github.com/apps/screen-reader-lab/installations/new) on your repository.
+2. Ask Claude or ChatGPT to [propose a workflow](plugins/screen-reader-lab/README.md#set-up-a-test). Review the change before authorizing a draft pull request.
+3. After merging, confirm the repository and approved public HTTPS page before each launch.
 
-The PR pins the [reusable workflow](.github/workflows/voiceover-session.yml) to a full commit SHA. After you merge, confirm each launch separately. The App dispatches only a request ID. The workflow checks out its own code at the pinned revision and uses GitHub OIDC to claim the approved page. It requires no repository secrets, disables live preview and uploads no recordings.
+## Write automated tests
+
+Automate Safari or a foreground macOS app with [`@accesslint/voiceover`](packages/voiceover/README.md) in TypeScript. This repository includes Safari fixtures for [Playwright](packages/voiceover-playwright/README.md) and [Vitest](packages/voiceover-vitest/README.md).
+
+[Set up your Mac](packages/voiceover/README.md#requirements) or use [GitHub Actions](#run-voiceover-tests-in-github-actions). Run one VoiceOver test at a time and keep the test window in front.
 
 ## Run VoiceOver tests in GitHub Actions
 
-The [setup action](action.yml) prepares Safari WebDriver and VoiceOver for the next step in your job. Your tests choose the pages, run the assertions and close their sessions. The action needs no AccessLint account, pairing code or repository secrets.
+The [setup action](action.yml) enables Safari WebDriver, starts VoiceOver and checks that the observer can read the cursor. Your tests manage their own sessions. No AccessLint account or repository secrets are required.
 
-Install [`@accesslint/voiceover`](packages/voiceover/README.md) 1.3.0 or later as a project dependency and commit the lockfile. Use a fresh GitHub-hosted Apple silicon Mac with a logged-in desktop. Run setup once after installing dependencies and before starting Safari or VoiceOver.
+Use a fresh GitHub-hosted Apple silicon Mac with macOS 26 or 27 and a logged-in desktop. Setup updates privacy databases for the signed observer and requires an image with System Integrity Protection already disabled.
 
-The example uses the [`v1` release tag](https://github.com/AccessLint/screen-reader-lab/tree/v1). The [smoke test workflow](.github/workflows/setup-voiceover.yml) exercises the action against a local Safari fixture. Selecting VoiceOver Utility in Finder gives the cursor a target on a fresh desktop.
+Add `@accesslint/voiceover` 1.3.0 or later to your project and commit the lockfile. Run setup once after installing dependencies, as in the [smoke test](.github/workflows/setup-voiceover.yml).
 
 ```yaml
 name: VoiceOver tests
@@ -48,18 +52,13 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci
-      - run: /usr/bin/open -R "/System/Applications/Utilities/VoiceOver Utility.app"
+      - name: Select VoiceOver Utility in Finder for the initial cursor check
+        run: /usr/bin/open -R "/System/Applications/Utilities/VoiceOver Utility.app"
       - uses: AccessLint/screen-reader-lab@v1
       - run: npm test
 ```
 
-| Input | Default | When to use it |
+| Input | Default | Purpose |
 | --- | --- | --- |
-| `working-directory` | `.` | Point to the directory containing `node_modules/@accesslint/voiceover` if dependencies are installed in a subdirectory. |
-| `preview` | `true` | Set to `false` to skip Screen Recording permission for Safari window previews. Setup checks access without taking a screenshot. |
-
-The action checks the observer's Developer ID signature and notarization, enables AppleScript control of VoiceOver, turns off automatic webpage reading and prepares Automation and Accessibility for that observer. It starts VoiceOver and verifies a cursor read before returning. Run desktop tests serially and keep the Safari test window in front.
-
-After setup succeeds or fails on a supported runner, **Report VoiceOver process status** logs the process ID and whether VoiceOver registered, signaled readiness or stopped. These diagnostics do not change the result of the cursor check.
-
-Use this action only on a disposable GitHub-hosted macOS 26 or 27 runner. It uses private macOS settings and privacy databases and requires an image with System Integrity Protection already disabled. It leaves existing privacy decisions in place and fails if access is unavailable. Self-hosted runners are unsupported. For a developer Mac, use the [Tart runtime](packages/screen-reader-lab-runtime/README.md) to keep these changes inside a dedicated VM.
+| `working-directory` | `.` | Directory containing `node_modules/@accesslint/voiceover`. |
+| `preview` | `true` | Set to `false` to skip Screen Recording permission. Setup checks access without taking a screenshot. |
