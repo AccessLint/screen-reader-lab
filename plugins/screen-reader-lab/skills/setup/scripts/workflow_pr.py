@@ -6,7 +6,7 @@ import re
 import subprocess
 import sys
 from urllib.parse import quote, urlencode
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 RELEASE = "https://app.accesslint.com/api/v1/screen-reader-lab"
 RUNNER = "AccessLint/screen-reader-lab"
@@ -49,8 +49,12 @@ def github(path, payload=None, missing=False):
 
 
 def release():
+    request = Request(RELEASE, headers={
+        "User-Agent": "ScreenReaderLab-Setup/1.0 (+https://github.com/AccessLint/screen-reader-lab)",
+        "Accept": "application/json",
+    })
     try:
-        with urlopen(RELEASE, timeout=10) as response:
+        with urlopen(request, timeout=10) as response:
             if response.geturl() != RELEASE:
                 raise Stop("Unexpected release redirect. No workflow proposed.")
             sha = json.loads(response.read(4096)).get("workflow_sha")
