@@ -29,7 +29,7 @@ The [setup action](action.yml) prepares Safari WebDriver and VoiceOver for the n
 
 Install [`@accesslint/voiceover`](packages/voiceover/README.md) 1.3.0 or later as a project dependency and commit the lockfile. Use a fresh GitHub-hosted Apple silicon Mac with a logged-in desktop. Run setup once after installing dependencies and before starting Safari or VoiceOver.
 
-The [smoke test workflow](.github/workflows/setup-voiceover.yml) exercises the action against a local Safari fixture. Selecting VoiceOver Utility in Finder gives the cursor a target on a fresh desktop.
+The example uses the [`v1` release tag](https://github.com/AccessLint/screen-reader-lab/tree/v1). The [smoke test workflow](.github/workflows/setup-voiceover.yml) exercises the action against a local Safari fixture. Selecting VoiceOver Utility in Finder gives the cursor a target on a fresh desktop.
 
 ```yaml
 name: VoiceOver tests
@@ -59,5 +59,7 @@ jobs:
 | `preview` | `true` | Set to `false` to skip Screen Recording permission for Safari window previews. Setup checks access without taking a screenshot. |
 
 The action checks the observer's Developer ID signature and notarization, enables AppleScript control of VoiceOver, turns off automatic webpage reading and prepares Automation and Accessibility for that observer. It starts VoiceOver and verifies a cursor read before returning. Run desktop tests serially and keep the Safari test window in front.
+
+After setup succeeds or fails on a supported runner, **Report VoiceOver process status** logs the process ID and whether VoiceOver registered, signaled readiness or stopped. These diagnostics do not change the result of the cursor check.
 
 Use this action only on a disposable GitHub-hosted macOS 26 or 27 runner. It uses private macOS settings and privacy databases and requires an image with System Integrity Protection already disabled. It leaves existing privacy decisions in place and fails if access is unavailable. Self-hosted runners are unsupported. For a developer Mac, use the [Tart runtime](packages/screen-reader-lab-runtime/README.md) to keep these changes inside a dedicated VM.
