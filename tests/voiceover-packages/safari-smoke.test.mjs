@@ -75,7 +75,7 @@ function simulation() {
     },
   };
   const events = [];
-  const run = () => runSafariSmoke(sdk, AbortSignal.timeout(5000), event => events.push(event));
+  const run = verifyPreview => runSafariSmoke(sdk, AbortSignal.timeout(5000), event => events.push(event), verifyPreview);
   return { sdk, session, receipts, calls, events, run };
 }
 
@@ -90,10 +90,26 @@ test('one simulated Safari session reads back the changed button with fresh comm
   assert.ok(events.filter(event => event.outcome).every(event => event.ms >= 0));
 });
 
+test('preview uses the same Safari session after the final read and before cleanup', async () => {
+  const { run, calls, session } = simulation();
+  await run(async opened => {
+    assert.equal(opened, session);
+    calls.push('preview');
+  });
+  assert.deepEqual(calls.slice(-4), ['vo-activate', 'read', 'preview', 'close']);
+});
+
+test('a failed preview fails the smoke test and still verifies Safari cleanup', async () => {
+  const { run, calls, events } = simulation();
+  await assert.rejects(run(async () => { throw new Error('Missing preview'); }), /Missing preview/);
+  assert.equal(calls.at(-1), 'close');
+  assert.ok(events.some(event => event.phase === 'cleanup' && event.status === 'verified'));
+});
+
 test('a stale heading announcement cannot trigger navigation', async () => {
   const { run, calls, receipts } = simulation();
   receipts.heading = { ...read('Shipping desk web area'), lastPhrase: heading };
-  await assert.rejects(run, /Parcel tracking heading/);
+  await assert.rejects(run(async () => calls.push('preview')), /Parcel tracking heading/);
   assert.deepEqual(calls, ['open-session', 'read', 'close']);
 });
 
