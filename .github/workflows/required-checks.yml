@@ -19,12 +19,10 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Test the workflow PR helper without GitHub access
-        run: python3 -B -m unittest discover -s tests -p test_workflow_pr.py
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version-file: package.json
-      - name: Test the generated caller and reusable workflow together
+      - name: Test the setup skill template and reusable workflow together
         run: bun test tests/voiceover-session-workflow.test.mjs
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:

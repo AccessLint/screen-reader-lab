@@ -18,7 +18,7 @@ In Claude Code, install the [hosted plugin](plugins/screen-reader-lab/README.md)
 Temporary Macs require GitHub Actions access in AccessLint and a verified runner release. Each session uses the repository owner's GitHub Actions minutes and may incur charges.
 
 1. [Install the GitHub App](https://github.com/apps/screen-reader-lab/installations/new) on your repository.
-2. Ask Claude or ChatGPT to [propose a workflow](plugins/screen-reader-lab/README.md#set-up-a-test). Review the change before authorizing a draft pull request.
+2. Ask Claude, ChatGPT or Codex to [propose a workflow](plugins/screen-reader-lab/README.md#set-up-a-test). Review the change before authorizing a draft pull request.
 3. After merging, confirm the repository and approved public HTTPS page before each launch.
 
 ## Write automated tests
