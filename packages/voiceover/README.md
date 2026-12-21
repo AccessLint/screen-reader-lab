@@ -211,3 +211,20 @@ bun run build:voiceover
 ```
 
 The build compiles and signs the observer for local development. To rebuild just the observer, run `bun run --filter @accesslint/voiceover build:observer`. Run `bun run test:voiceover` to exercise the session and observer logic with simulated desktop input.
+
+### Native Safari smoke test on GitHub Actions
+
+In `AccessLint/screen-reader-lab`, choose **Actions → Native Safari and VoiceOver smoke test → Run workflow** on `main`. The [manual workflow](../../.github/workflows/voiceover-smoke.yml) runs once on a fresh `xcode-27` Mac with a ten-minute job limit. It takes no inputs and uses no signing secrets, Tart VM, paired Mac or remote command channel.
+
+The job builds the SDK from the checkout. It checks the SHA-256 of a pinned hosted runtime release, extracts only the observer app and verifies the bundle identifier, Developer ID team and stapled notarization ticket. When changing the observer, update `REVISION` and `SHA256` together from the reviewed runtime release.
+
+The job configures only the disposable GitHub-hosted macOS 27 runner. The [setup script](../../.github/scripts/prepare-voiceover-smoke.sh) writes macOS privacy database entries for the signed observer to use Accessibility and send Apple Events to VoiceOver. It enables VoiceOver AppleScript control and leaves System Integrity Protection unchanged. The system database and control marker are touched only when protection is already disabled. Keep this setup off personal and self-hosted Macs.
+
+The job enables GPU rendering in Safari and disables automatic webpage reading so the cursor stays on the [fixture’s](../../tests/voiceover-packages/safari-smoke.mts) initial heading. One native Safari window opens on loopback. The test reads **Parcel tracking**, moves forward once to **Track parcel**, checks the rotor, activates the button and reads **Parcel tracked**. The job log reports each phase, Safari cleanup and desktop lock release. VoiceOver stays running until the runner is discarded.
+
+To test the receipt checks locally after installing workspace dependencies, use Node.js 24 and run the following from the repository root. These tests simulate the SDK and never start Safari or VoiceOver.
+
+```sh
+bun run --filter @accesslint/voiceover build
+node --test tests/voiceover-packages/safari-smoke.test.mjs
+```
