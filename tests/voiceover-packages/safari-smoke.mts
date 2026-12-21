@@ -122,7 +122,12 @@ function verifyCleanup(cleanup: voiceover.VoiceOverCleanup, started: boolean, re
   }
 }
 
-export async function runSafariSmoke(sdk: SDK, signal: AbortSignal, report: Report) {
+export async function runSafariSmoke(
+  sdk: SDK,
+  signal: AbortSignal,
+  report: Report,
+  verifyPreview?: (session: voiceover.VoiceOverSession) => Promise<void>,
+) {
   async function step<T>(phase: string, run: () => Promise<T>) {
     const start = performance.now();
     try {
@@ -144,6 +149,7 @@ export async function runSafariSmoke(sdk: SDK, signal: AbortSignal, report: Repo
         sdk.openVoiceOver(new URL(url), { signal }),
       );
       await exercise(session, signal, step);
+      await verifyPreview?.(session);
     } catch (error) {
       failures.push(error);
     }
