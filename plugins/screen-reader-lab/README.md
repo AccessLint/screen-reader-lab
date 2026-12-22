@@ -12,9 +12,9 @@ For Claude Code, follow the [installation instructions in the project README](ht
 
 ## Set up a test
 
-1. Ask “Which Macs and GitHub repositories can I use?” or run `/screen-reader-lab:setup` in Claude Code. This check leaves sessions and repositories untouched.
-2. In [Approved websites](https://app.accesslint.com/settings/voiceover_workers), save the exact page address, including the trailing slash. For the examples below, approve `https://www.accesslint.com/help/test-with-voiceover/`.
-3. Choose where to run Safari and VoiceOver.
+Ask “Which Macs and GitHub repositories can I use?” or run `/screen-reader-lab:setup` in Claude Code. This check leaves sessions and repositories untouched. Choose **Use my Mac** or, if available, **Use a temporary Mac with GitHub Actions**. A paired Mac needs no GitHub access.
+
+Before testing, save the exact page address in [Approved websites](https://app.accesslint.com/settings/voiceover_workers) for your workspace. For the examples below, approve `https://www.accesslint.com/help/test-with-voiceover/`, including the trailing slash.
 
 ### Paired Mac
 
@@ -22,13 +22,18 @@ Follow [AccessLint’s Mac pairing guide](https://www.accesslint.com/help/test-w
 
 ### Temporary Mac on GitHub Actions
 
-If Claude lists your repository, go to step 3. Otherwise, follow [AccessLint’s GitHub Actions guide](https://www.accesslint.com/help/test-with-voiceover/#github-actions) to authorize the Screen Reader Lab GitHub App for the selected repository. Ask “Set up GitHub Actions for OWNER/REPO. Show me the workflow before opening a draft pull request.”
+Replace `OWNER/REPO` with the repository you want to use. Start with this check, including when you return from GitHub.
 
-The app requests Actions read/write and Metadata read. In a linked organization workspace, members with temporary Mac access can see configured repository names and start tests even in private repositories they cannot access directly on GitHub.
+> Check Screen Reader Lab setup for OWNER/REPO.
 
-1. Claude checks the repository through your local [GitHub CLI](https://cli.github.com/) account and shows you a single workflow file pinned to a verified runner release. If Claude cannot use your terminal, it gives you the commands to run locally. Setup stops if a verified release is unavailable.
-2. Review the change. Once you approve, Claude creates a branch and opens a draft pull request without changing your checkout. After you merge it, ask Claude to check the connection again.
-3. Before **each launch**, confirm the listed repository and exact HTTPS destination. Each session uses the repository owner’s GitHub Actions minutes and may incur charges.
+- **Repository available.** Skip setup. Each launch uses the repository owner’s GitHub Actions minutes. Confirm the listed repository, exact HTTPS destination and possible charges before each launch.
+- **Connection unclear.** Check the AccessLint workspace and the GitHub account or organization that owns the repository.
+- **No matching connection yet.** Follow [AccessLint’s GitHub Actions guide](https://www.accesslint.com/help/test-with-voiceover/#github-actions). The Screen Reader Lab GitHub App needs Metadata read and Actions read/write across all workflows in the selected repository. In a linked organization workspace, members with temporary Mac access can see configured repository names and start tests even without individual GitHub access. If you requested owner approval, wait for approval and check again.
+- **Connected, workflow pending.** If you just merged the workflow, give GitHub time to register it and repeat the check. Otherwise ask “Preview the Screen Reader Lab workflow for OWNER/REPO.”
+
+For a preview, Claude uses your local [GitHub CLI](https://cli.github.com/) account to check for existing work. It links any existing workflow, setup branch or pull request for review. Otherwise it shows one workflow file pinned to a verified release. If Claude cannot use your terminal, it gives you the commands to run locally. Setup stops if a verified release is unavailable.
+
+After you approve the change, Claude creates a branch and opens a draft pull request without changing your checkout. Review and merge it, then repeat the check. Setup never launches a test.
 
 AccessLint upgrades HTTP to HTTPS before checking approval. The requested page and any redirect destination must use approved public HTTPS URLs with simple paths and no credentials, explicit ports, query strings or fragments.
 

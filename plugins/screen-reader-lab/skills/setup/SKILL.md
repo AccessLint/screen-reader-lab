@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Check the AccessLint connection and VoiceOver availability, help users pair a Mac, or open a draft pull request for a GitHub Actions workflow with the user's approval.
+description: Check VoiceOver availability, help users pair a Mac or connect the Screen Reader Lab GitHub App, and preview a workflow before opening an approved draft pull request.
 metadata:
   internal: true
 ---
@@ -9,28 +9,51 @@ For VoiceOver, use only the hosted AccessLint connection at `https://mcp.accessl
 
 ## Check the connection
 
-Call `voiceover_workers_list` with `{}` or with `url` if the user supplied a specific test page. Keep secrets out of URLs. Report the returned Mac names, statuses, preferred Mac and repositories in `cloud.repositories`. Without a URL, `cloud.approved: false` is expected. With a URL, report its eligibility and share `cloud.approvalUrl` if `cloud.reason` is `approval_required`. For availability alone, stop here. Never open a session during setup.
+Start with `voiceover_workers_list({})`. Report the workspace from `githubSetup.workspace` when present, relevant Mac names and statuses, the preferred Mac and available repositories in `cloud.repositories`. Without a URL, `cloud.approved: false` is expected. Never start a session during setup.
+
+For a status request, check any named repository below, report the result and stop. For open-ended setup, offer **Use my Mac** and, when `githubSetup` or `cloud.enabled` indicates access, **Use a temporary Mac with GitHub Actions**. Honor an explicit choice. Skip GitHub entirely for personal Mac setup.
+
+Check a requested page separately with `voiceover_workers_list` using only `url`. Keep secrets out of URLs. Share `cloud.approvalUrl` for `approval_required`. Stop on a blocked page or revoked access. Never switch routes to bypass a restriction.
 
 - If tools are missing, have the user connect through OAuth under **Connectors** on the plugin page. In Claude Code, use `/mcp` and select `plugin:screen-reader-lab:accesslint`. Match the AccessLint account and workspace in [Mac settings](https://app.accesslint.com/settings/voiceover_workers), then reconnect. API keys cannot run VoiceOver.
 - If only `voiceover_setup` is available or inventory is unknown, check the connection and workspace before suggesting a new pairing. A legacy connection may already have a Mac. For pairing requests, share the guide below.
 - If a paired Mac is offline, check that the host is awake and the guest is signed in. For **Waiting for DNS**, wait a few minutes and choose **Check Again**. For a busy Mac, let the current session finish.
 
-## Set up GitHub Actions
+## Check a GitHub repository
 
-Use the customer's local GitHub CLI only when they request a workflow PR. Explain that setup contacts GitHub directly through the CLI and requests the runner revision from AccessLint’s public API. Keep test URLs, page content and session results out of GitHub requests, commits and PRs. A status check, pairing request or page test never authorizes a repository change. Never merge a PR or start a session during setup.
+Confirm the AccessLint workspace and GitHub.com `OWNER/REPO`. Ask for missing details. Require at most 256 characters matching `^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$` and reject `.` or `..` as the repository. If the tool accepts `repository`, call `voiceover_workers_list({"repository":"OWNER/REPO"})` with the exact name and no URL. Repeat this check after the user returns from GitHub and after a merge.
 
-Confirm the AccessLint workspace and exact GitHub.com `OWNER/REPO`. Accept only a repository name matching `^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$` and reject `.` or `..` as the repository. Check `voiceover_workers_list` with `{}` when available. If `cloud.repositories` already includes that repository, report it and stop.
+Only report **ready** when the exact repository appears in `cloud.repositories` in the intended workspace. Skip setup and stop there. A workspace-wide status can refer to another repository. For an unlisted repository, use the targeted `githubSetup.status` to give one next step.
 
-Explain that members with temporary Mac access in a linked organization workspace can see configured repository names and launch tests even without individual access to those repositories on GitHub. If the Screen Reader Lab GitHub App needs access, refer the owner to step 1 of [AccessLint’s GitHub Actions guide](https://www.accesslint.com/help/test-with-voiceover/#github-actions). The owner chooses **Only select repositories** and grants Actions read/write and Metadata read access. Leave this authorization to the owner.
+| Status | Next step |
+| --- | --- |
+| `unknown` | Check OAuth and the selected workspace, which may be missing from the reply. For a personal repository, verify the connected GitHub identity. For an organization, verify the linked GitHub owner. |
+| `not_connected` | Offer **Connect Screen Reader Lab on GitHub** through the guide below, or **Check again** if the user recently connected or requested approval. |
+| `workflow_pending` | Access is connected. Allow time for registration after a merge. Otherwise offer **Preview workflow**. |
+| `ready` without a matching listing | Stop and recheck the workspace and repository. |
+
+If the server lacks `githubSetup` or rejects the repository argument, use the workspace listing and share [AccessLint’s GitHub Actions guide](https://www.accesslint.com/help/test-with-voiceover/#github-actions) for an unlisted repository. Never infer that the app is missing from an absent `cloud` or `githubSetup` field. On lost access or a workspace mismatch, stop and check the connection.
+
+### Connect on GitHub
+
+Before sharing the guide, explain that Actions read/write covers all workflows in the selected repository. The app also needs Metadata read. In a linked organization workspace, members with temporary Mac access can see configured repository names and launch tests even without individual GitHub access. Each launch uses the repository owner's GitHub Actions minutes and may incur charges. Connecting starts no test.
+
+Share the AccessLint guide from `githubSetup.guideUrl`. Have the owner choose **Only select repositories** for the named repository, or edit the existing selection. If GitHub offers **Request**, wait for owner approval. Leave installation and permission changes to the owner. Ask the user to return with “Check Screen Reader Lab setup for OWNER/REPO.” A redirect alone cannot confirm access.
+
+## Preview the workflow
+
+Proceed only when the user requests a preview or workflow PR for a repository with confirmed access. Explain that setup contacts GitHub through the customer's local GitHub CLI and requests the runner revision from AccessLint’s public API. Keep test URLs, page content and session results out of GitHub requests, commits and PRs. A status check, pairing request or page test never authorizes a repository change. Never merge a PR.
 
 Use `gh api --hostname github.com` for GitHub requests. Let `gh` handle authentication. Never inspect credentials, use a service account or send GitHub credentials to AccessLint. If sign-in is needed, ask the user to run `gh auth login --hostname github.com` locally. Without access to their terminal, give them the read-only checks to run locally, then the reviewed commands after approval. Never use a remote sandbox's GitHub identity.
 
-### Preview without writing
+### Read-only checks
 
 1. Use `gh api --hostname github.com user --include --jq '{login, id}'` to confirm the account ID and login. If GitHub returns an X-OAuth-Scopes header without `workflow`, stop and explain the missing permission. Leave permission changes to the user.
 2. Read `repos/OWNER/REPO`. Confirm the canonical name and ID. Stop if the repository is archived, disabled, lacks push access or uses `screen-reader-lab/setup` as its default branch. Read `commits/BASE` under that repository for the default branch's commit and tree SHAs. Quote arguments and URL-encode branch names.
-3. Check `contents/.github/workflows/screen-reader-lab.yml?ref=BASE_SHA`, `git/ref/heads/screen-reader-lab/setup` and `pulls?state=all&head=OWNER:screen-reader-lab/setup` under that repository. Stop and link any existing workflow, branch or matching PR, including closed PRs. Only a confirmed 404 on the file or ref in the accessible repository counts as missing. Stop on ambiguous results or denied access.
+3. Check `contents/.github/workflows/screen-reader-lab.yml?ref=BASE_SHA`, `git/ref/heads/screen-reader-lab/setup` and `pulls?state=all&head=OWNER:screen-reader-lab/setup` under that repository. Link any existing workflow, branch or matching PR, including closed PRs. Never overwrite them. Only a confirmed 404 on the file or ref in the accessible repository counts as missing. Stop on ambiguous results or denied access.
 4. Fetch `https://app.accesslint.com/api/v1/screen-reader-lab` with a separate unauthenticated GET using `Accept: application/json` and `User-Agent: ScreenReaderLab-Setup/1.0 (+https://github.com/AccessLint/screen-reader-lab)`. Require HTTP 200 without redirects and a `workflow_sha` matching `^[0-9a-f]{40}$`. Verify `repos/AccessLint/screen-reader-lab/contents/.github/workflows/voiceover-session.yml?ref=WORKFLOW_SHA` is that file using `gh api`. Stop if either check fails. Never substitute a branch or tag.
+
+If the workflow exists, compare its name and reusable workflow reference with the verified release and check `actions/workflows/screen-reader-lab.yml` for disabled status. Flag mismatches or disabled workflows for review. Stop if any existing workflow, setup branch or matching PR was found.
 
 Show the account, repository, default branch and commit, proposed branch `screen-reader-lab/setup`, runner link `https://github.com/AccessLint/screen-reader-lab/blob/WORKFLOW_SHA/.github/workflows/voiceover-session.yml` and full one-file diff for `.github/workflows/screen-reader-lab.yml`. Replace every `WORKFLOW_SHA` in the link and template with the verified SHA. Preserve the request expression literally.
 
@@ -59,13 +82,13 @@ Existing CI may run on push or PR. Each later launch requires separate confirmat
 
 ### Create the approved draft
 
-Repeat the read-only checks. If the account, repository, base, release or diff changed, stop and request fresh approval of the new preview. Leave the local checkout untouched.
+Recheck the exact repository in AccessLint. Stop unless the same workspace still reports `workflow_pending` for that repository. Repeat the read-only checks. If the account, repository, base, release or diff changed, stop and request fresh approval of the new preview. Leave the local checkout untouched.
 
 1. Use `gh api --hostname github.com --method POST --input -` with literal JSON under `repos/OWNER/REPO`. Create a tree at `git/trees` with `base_tree` set to the reviewed tree SHA and one `tree` entry containing the approved path, mode `"100644"`, type `blob` and exact YAML as `content`. Create a commit at `git/commits` with `tree` set to the returned tree SHA, `parents` containing only the reviewed base commit and `message` “Set up Screen Reader Lab for GitHub Actions”.
 2. POST `git/refs` with `ref` set to `refs/heads/screen-reader-lab/setup` and `sha` set to the new commit. Never update or force an existing ref. Read the ref back and verify its SHA and the one-file diff against the approved base before opening the PR.
 3. Run `gh pr create --draft --repo github.com/OWNER/REPO --base BASE --head screen-reader-lab/setup` with explicit `--title` and `--body` values explaining the pinned runner, OIDC and charges. Verify the returned PR's repository, head SHA, base and draft status with `gh pr view` before sharing its URL.
 
-On conflict, failure or uncertain outcome, stop and report any confirmed branch or PR for inspection. Never blindly retry a write. After the customer merges, check `voiceover_workers_list` again. Only report readiness once the repository appears in `cloud.repositories`. Registration can take time. Ask separately before any test.
+On conflict, failure or uncertain outcome, stop and report any confirmed branch or PR for inspection. Never blindly retry a write. Leave review and merge to the user. After merge, repeat the repository check above. Ask separately before any test.
 
 ## Help the user pair a Mac
 
