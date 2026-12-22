@@ -39,6 +39,11 @@ jobs:
         run: bun run test:voiceover
       - name: Type-check VoiceOver tests
         run: node_modules/.bin/tsc --noEmit --project packages/voiceover/test/tsconfig.json
+      - name: Test VoiceOver readiness
+        run: |
+          xcrun swiftc -swift-version 6 -parse-as-library packages/voiceover/native/VoiceOverReadiness.swift \
+            packages/voiceover/test/VoiceOverReadinessTests.swift -o "$RUNNER_TEMP/readiness-tests"
+          "$RUNNER_TEMP/readiness-tests"
       - name: Build the Apple Events observer
         run: bun run --filter @accesslint/voiceover build:observer
       - name: Pack the VoiceOver packages

@@ -28,21 +28,7 @@ export async function verifyObserver(
 ) {
   const signal = AbortSignal.timeout(300_000);
   const polls = new Map<keyof typeof instructions, number>();
-  async function initialCheck() {
-    for (let attempt = 1; ; attempt++) {
-      try {
-        return await operations.check({ preview, signal });
-      } catch (error) {
-        signal.throwIfAborted();
-        if (attempt === 3) {
-          throw error;
-        }
-        await operations.wait(signal);
-      }
-    }
-  }
-
-  let next = await initialCheck();
+  let next = await operations.check({ preview, waitReady: true, signal });
   while (next !== 'verified') {
     if (!interactive) {
       throw new Error(instructions[next]);

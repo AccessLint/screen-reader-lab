@@ -62,15 +62,9 @@ case "$1" in
       /Users/admin/*/guest/voiceover-worker)
         [[ -x "$guest$1" ]] || exit 1
         case "$2" in
-          permissions)
+          permissions|wait-ready)
             [[ ! -t 0 ]] || exit 2
-            if [[ -f "$HOME/permission-failures" ]]; then
-              remaining=$(<"$HOME/permission-failures")
-              if (( remaining > 0 )); then
-                echo "$((remaining - 1))" > "$HOME/permission-failures"
-                exit 1
-              fi
-            fi
+            [[ ! -e "$HOME/permission-failure" ]] || exit 1
             if [[ -f "$guest/permission" ]]; then
               cat "$guest/permission"
             else

@@ -460,13 +460,13 @@ if $structured; then
     progress checking
   fi
   failure=permission_check_failed
-  set -- --preview
-  if [[ -n "$permission" ]]; then set -- "$@" "$permission_option" "$permission"; fi
-  for attempt in 1 2 3; do
-    if result=$(check_worker permissions "$@"); then break; fi
-    [[ "$command" = setup && "$attempt" != 3 && -z "$result" ]] || exit 1
-    sleep 1
-  done
+  if [[ "$command" = setup ]]; then
+    result=$(check_worker wait-ready --preview)
+  else
+    set -- --preview
+    if [[ -n "$permission" ]]; then set -- "$@" "$permission_option" "$permission"; fi
+    result=$(check_worker permissions "$@")
+  fi
   if [[ "$result" != verified ]]; then
     valid_permission "$result" || exit 1
     event permissionRequired "\"permission\":\"$result\""

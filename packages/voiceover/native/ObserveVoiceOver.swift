@@ -82,13 +82,29 @@ private enum ObserveVoiceOver {
             case "verify":
                 guard arguments.count == 1 else { throw invalidArguments }
                 _ = try observe(voiceOverEvents())
+            case "wait-ready":
+                guard arguments.count == 1 || arguments == ["wait-ready", "--preview"] else {
+                    throw invalidArguments
+                }
+                let app = try await VoiceOverReadiness.waitForLaunch {
+                    try verifyRequest(reply)
+                }
+                let next = try await VoiceOverReadiness.waitForCursor {
+                    try verifyRequest(reply)
+                    try VoiceOverReadiness.requireSameApplication(app)
+                } probe: {
+                    try await nextPermission(
+                        for: app.processIdentifier, request: nil, preview: arguments.count == 2)
+                }
+                output = Data((next?.rawValue ?? "verified").utf8)
             case "permissions", "permissions-preview":
                 let preview = arguments.first == "permissions-preview"
                 let request = arguments.dropFirst().first.flatMap(GuestPermission.init(rawValue:))
                 guard arguments.count == (request == nil ? 1 : 2),
                     preview || request != .screenRecording
                 else { throw ObservationError(message: "Invalid guest permission request.") }
-                let next = try await nextPermission(request: request, preview: preview)
+                let next = try await nextPermission(
+                    for: voiceOverPID(), request: request, preview: preview)
                 output = Data((next?.rawValue ?? "verified").utf8)
             case "preflight", "authorize":
                 guard arguments.count == 1 else { throw invalidArguments }
@@ -276,13 +292,15 @@ private enum ObserveVoiceOver {
         return CGPreflightScreenCaptureAccess()
     }
 
-    private static func nextPermission(request: GuestPermission?, preview: Bool) async throws
-        -> GuestPermission?
-    {
-        let pid = try voiceOverPID()
+    private static func nextPermission(
+        for pid: pid_t, request: GuestPermission?, preview: Bool
+    ) async throws -> GuestPermission? {
         let status = await automationPermission(for: pid, prompt: request == .automation)
         if status == errAEEventWouldRequireUserConsent || status == errAEEventNotPermitted {
             return .automation
+        }
+        if status == errAETimeout {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
         }
         try requirePermission(status)
         guard VoiceOverDesktop.hasAccessibility(prompt: request == .accessibility) else {
@@ -346,7 +364,7 @@ private enum ObserveVoiceOver {
             || (value.descriptorType == DescType(typeType) && value.typeCodeValue == missingValue)
         {
             if requireValue {
-                throw ObservationError(message: "VoiceOver did not return a cursor value.")
+                throw VoiceOverReadinessError.missingCursor
             }
             return ""
         }

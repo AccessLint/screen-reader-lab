@@ -93,6 +93,7 @@ function buildObserver(release: boolean) {
           'VoiceOverAppleEvents.swift',
           'VoiceOverDesktop.swift',
           'VoiceOverRotor.swift',
+          'VoiceOverReadiness.swift',
           'ObserveVoiceOver.swift',
         ].map((file) => join(native, file)),
         '-o',

@@ -35,6 +35,8 @@ Use a fresh GitHub-hosted Apple silicon Mac with macOS 26 or 27 and a logged-in 
 
 Add `@accesslint/voiceover` 1.3.0 or later to your project and commit the lockfile. Run setup once after installing dependencies, as in the [smoke test](.github/workflows/setup-voiceover.yml).
 
+With SDK 1.5.0 or later, a single observer waits for VoiceOver to finish launching and verifies a cursor read from the same process. For SDK 1.3 and 1.4, the action runs one check at a time for up to 45 seconds. Both paths report missing permissions immediately.
+
 ```yaml
 name: VoiceOver tests
 on: [push]

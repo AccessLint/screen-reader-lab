@@ -65,7 +65,7 @@ test('a new hosted VM verifies preview access before completing setup', mac, (t)
   ]);
   assert.match(
     calls(),
-    / prepare-guest .*safaridriver --enable.*open -b com\.apple\.VoiceOver\n.*voiceover-worker permissions --preview$/ms,
+    / prepare-guest .*safaridriver --enable.*open -b com\.apple\.VoiceOver\n.*voiceover-worker wait-ready --preview$/ms,
   );
   assert.doesNotMatch(calls(), /--request|--settings|authorize| pair$/m);
 
@@ -104,7 +104,7 @@ test('failed guest preparation reports missing access without prompting', mac, (
   assert.equal(status, 0, JSON.stringify(events));
   assert.deepEqual(result, { ...envelope, type: 'permissionRequired', permission: 'automation' });
   assert.ok(events.some((event) => event.type === 'progress' && event.step === 'installing'));
-  assert.match(calls(), / prepare-guest .*voiceover-worker permissions --preview$/ms);
+  assert.match(calls(), / prepare-guest .*voiceover-worker wait-ready --preview$/ms);
   assert.doesNotMatch(calls(), /--request|--settings|authorize|enroll|accesslint-voiceover-local/);
   const homes = readFileSync(join(home, 'tart-homes'), 'utf8').trimEnd().split('\n');
   assert.deepEqual(
@@ -113,13 +113,12 @@ test('failed guest preparation reports missing access without prompting', mac, (
   );
 });
 
-test('setup retries only the passive check while VoiceOver starts', mac, (t) => {
+test('setup waits for a single passive result and rejects malformed replies', mac, (t) => {
   const { home, invoke, calls } = harness(t);
-  writeFileSync(join(home, 'permission-failures'), '2');
   const { result, status } = invoke('setup');
   assert.equal(status, 0);
   assert.equal(result.permission, 'automation');
-  assert.equal(calls().match(/ permissions --preview$/gm)?.length, 3);
+  assert.equal(calls().match(/ wait-ready --preview$/gm)?.length, 1);
   assert.equal(calls().match(/safaridriver --enable/g)?.length, 1);
   assert.doesNotMatch(calls(), /--request|--settings/);
   writeFileSync(join(home, targetId, 'permission'), 'malformed');
@@ -128,16 +127,17 @@ test('setup retries only the passive check while VoiceOver starts', mac, (t) => 
   assert.equal(
     calls()
       .slice(before)
-      .match(/ permissions /g)?.length,
+      .match(/ wait-ready /g)?.length,
     1,
   );
 });
 
-test('setup stops after three failed checks and other commands fail immediately', mac, (t) => {
+test('setup propagates observer failures and later checks do not wait for startup', mac, (t) => {
   const { home, invoke, calls } = harness(t);
-  writeFileSync(join(home, 'permission-failures'), '20');
+  writeFileSync(join(home, 'permission-failure'), '');
   assert.equal(invoke('setup').result.code, 'permission_check_failed');
-  assert.equal(calls().match(/ permissions /g)?.length, 3);
+  assert.equal(calls().match(/ wait-ready /g)?.length, 1);
+  assert.doesNotMatch(calls(), / permissions /);
   for (const args of [
     ['verify'],
     ['settings', 'automation'],
@@ -146,6 +146,7 @@ test('setup stops after three failed checks and other commands fail immediately'
   ]) {
     const before = calls().length;
     assert.equal(invoke(...args).result.code, 'permission_check_failed');
+    assert.doesNotMatch(calls().slice(before), / wait-ready /);
     assert.equal(
       calls()
         .slice(before)
@@ -278,7 +279,7 @@ test('opening guest settings targets one permission without requesting access', 
 test('live preview checks screen recording before requesting access', mac, (t) => {
   const { home, invoke, calls } = harness(t);
   assert.equal(invoke('setup').status, 0);
-  assert.match(calls(), /permissions --preview$/m);
+  assert.match(calls(), /wait-ready --preview$/m);
   writeFileSync(join(home, targetId, 'permission'), 'screen-recording');
   assert.equal(invoke('verify').result.permission, 'screen-recording');
   assert.doesNotMatch(calls(), /--request/);

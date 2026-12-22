@@ -27,6 +27,8 @@ import { checkAppleEvents } from '@accesslint/voiceover';
 await checkAppleEvents({ prompt: true });
 ```
 
+For a passive startup check, call `await checkVoiceOverPermissions({ waitReady: true, preview: true })`. Omit `preview` to skip Screen Recording. The observer waits up to 30 seconds for VoiceOver to finish launching and become enabled, then allows another 30 seconds for a cursor read. It returns `verified` or the first missing permission. It rejects the check if VoiceOver exits or restarts, or if readiness times out. Request missing permissions separately.
+
 Completed Apple Events reads and moves expose both `cursorText` and `lastPhrase` through `session.run()`. VoiceOver can report `Reviews link` under the cursor while speaking `link Reviews`. The SDK preserves each order.
 
 - A read returns `cursorText` as `speech` with source `cursor-text`. A matching `lastPhrase` may predate the read.
@@ -211,6 +213,8 @@ bun run build:voiceover
 ```
 
 The build compiles and signs the observer for local development. To rebuild just the observer, run `bun run --filter @accesslint/voiceover build:observer`. Run `bun run test:voiceover` to exercise the session and observer logic with simulated desktop input.
+
+The [SDK release workflow](../../.github/workflows/publish-voiceover.yml) runs the new signed observer through the setup action and the Safari smoke test on a fresh Mac before staging the SDK on npm.
 
 ### Native Safari smoke test on GitHub Actions
 

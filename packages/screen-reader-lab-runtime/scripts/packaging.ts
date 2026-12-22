@@ -69,13 +69,15 @@ export function verifyObserver(path: string, release: boolean) {
     );
   }
   execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', path]);
-  const name = execFileSync(
-    '/usr/bin/plutil',
-    ['-extract', 'CFBundleName', 'raw', '-o', '-', join(path, 'Contents/Info.plist')],
-    { encoding: 'utf8' },
-  ).trim();
-  if (name !== observerName) {
-    throw new Error(`Expected ${observerName}.app, received ${name}.app. Rebuild the observer.`);
+  const info = JSON.parse(
+    execFileSync(
+      '/usr/bin/plutil',
+      ['-convert', 'json', '-o', '-', join(path, 'Contents/Info.plist')],
+      { encoding: 'utf8' },
+    ),
+  );
+  if (info.CFBundleName !== observerName || info.SRLWaitReady !== true) {
+    throw new Error(`Rebuild ${observerName}.app with wait-ready support.`);
   }
 
   const build = execFileSync(

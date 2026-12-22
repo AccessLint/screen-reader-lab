@@ -133,24 +133,41 @@ if [[ "$1" = prepare-guest ]]; then exit 0; fi
 /usr/bin/sudo -n /usr/bin/safaridriver --enable || fail 'Could not enable Safari WebDriver.'
 start_voiceover
 
-probe=permissions
-if [[ "$profile" = preview ]]; then probe=permissions-preview; fi
-for attempt in 1 2 3; do
-  reply="$directory/reply-$attempt"
+if [[ "$(/usr/bin/plutil -extract SRLWaitReady raw -expect bool -o - "$observer/Contents/Info.plist" 2>/dev/null)" = true ]]; then
+  probe=(wait-ready)
+  if [[ "$profile" = preview ]]; then probe+=(--preview); fi
+  deadline=$((SECONDS + 65))
+else
+  probe=(permissions)
+  if [[ "$profile" = preview ]]; then probe=(permissions-preview); fi
+  deadline=$((SECONDS + 45))
+fi
+reply="$directory/reply-ready"
+while :; do
+  remaining=$((deadline - SECONDS))
+  if (( remaining <= 0 )); then break; fi
   : > "$reply"
-  /usr/bin/open -n -g -a "$observer" --stdout "$reply" --args --reply "$probe" ||
-    fail 'Could not start the signed observer.'
-  deadline=$((SECONDS + 10))
-  while [[ ! -s "$reply" && $SECONDS -lt $deadline ]]; do /bin/sleep 0.1; done
-  if [[ "$(/usr/bin/plutil -extract code raw -expect integer -o - "$reply" 2>/dev/null)" = 0 ]]; then
-    case "$(/usr/bin/plutil -extract output raw -expect string -o - "$reply" 2>/dev/null)" in
-      verified) echo 'Safari WebDriver and VoiceOver are ready.'; exit 0 ;;
-      automation) fail 'The observer cannot control VoiceOver.' ;;
-      accessibility) fail 'The observer lacks Accessibility access.' ;;
-      voiceover-applescript) fail 'VoiceOver AppleScript control is unavailable.' ;;
-      screen-recording) fail 'The observer lacks Screen Recording access for preview.' ;;
-    esac
-  fi
-  if [[ "$attempt" != 3 ]]; then /bin/sleep 2; fi
+  /usr/bin/perl -e 'alarm shift; exec @ARGV' "$remaining" \
+    /usr/bin/open -W -n -g -a "$observer" --stdout "$reply" --args --reply "${probe[@]}" ||
+    fail 'The signed observer failed to launch or timed out.'
+  code=$(/usr/bin/plutil -extract code raw -expect integer -o - "$reply" 2>/dev/null) ||
+    fail 'Invalid observer reply.'
+  result=$(/usr/bin/plutil -extract output raw -expect string -o - "$reply" 2>/dev/null) ||
+    fail 'Invalid observer reply.'
+  case "$code:$result" in
+    0:verified) echo 'Safari WebDriver and VoiceOver are ready.'; exit 0 ;;
+    0:automation) fail 'The observer cannot control VoiceOver.' ;;
+    0:accessibility) fail 'The observer lacks Accessibility access.' ;;
+    0:voiceover-applescript) fail 'VoiceOver AppleScript control is unavailable.' ;;
+    0:screen-recording) fail 'The observer lacks Screen Recording access for preview.' ;;
+    '1:VoiceOver did not finish launching within 30 seconds.'|\
+    '1:VoiceOver did not return a cursor within 30 seconds.'|\
+    '1:The VoiceOver process changed during startup.') fail "$result" ;;
+    1:*)
+      if [[ "${probe[0]}" = wait-ready ]]; then fail 'The observer could not verify VoiceOver readiness.'; fi
+      if (( SECONDS + 2 >= deadline )); then break; fi
+      /bin/sleep 2 ;;
+    *) fail 'Invalid observer reply.' ;;
+  esac
 done
-fail 'The observer could not read the VoiceOver cursor after three attempts.'
+fail 'The observer could not read the VoiceOver cursor within 45 seconds.'
