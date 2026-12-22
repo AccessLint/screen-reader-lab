@@ -8,11 +8,13 @@ Keep test data public. The worker checks that every resolved address is public a
 
 Commands support reading, moving, using the rotor, activating and navigating. AccessLint receives bounded VoiceOver text and the final URL of an approved navigation. The worker uploads no recordings or test artifacts to GitHub. Sessions end after five idle minutes or nine total minutes, including startup. The worker reserves time to close Safari and confirm cleanup before the ten-minute job timeout. Check the session status in AccessLint if the run fails. Start a new session only after confirming the previous one has ended.
 
+When VoiceOver blocks a rotor command before sending input, the worker reports whether the cursor needs to move to a web item, another menu is visible, the rotor is already open, the rotor needs to be opened, or it closed unexpectedly. Unrecognized errors and uncertain input get a generic message to keep private diagnostics out of the chat.
+
 ## Live preview
 
-Setup enables preview by default. Before opening Safari, the worker checks the window helper’s permissions without capturing an image. If the helper is missing or lacks access, the worker checks the signed observer without prompting. Each poll reports whether preview is available.
+Setup enables preview by default. Before opening Safari, the worker checks the signed VoiceOver observer’s Screen Recording permission without prompting or capturing an image. Each poll reports whether preview is available.
 
-Only **Watch live** requests images. The worker sends a JPEG of the verified Safari window and VoiceOver overlays to AccessLint for each active watch request. **Stop preview** ends sharing. Watching leaves the session deadline unchanged.
+Only **Watch live** requests images. The observer verifies the Safari window before and after capture. Each JPEG includes the visible VoiceOver overlays within that window and the rotor while it is open in this session. **Stop preview** ends sharing. Watching leaves the session deadline unchanged.
 
 ## Development
 

@@ -1,11 +1,18 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { claimSession } from './api.mjs';
-import { captureFrame, preparePreview, validSafariWindow } from './preview.mjs';
+import { captureFrame, hasPreviewAccess, validSafariWindow } from './preview.mjs';
 import { approvedPage, pageApproval } from './target.mjs';
 
 const interrupted = { outcome: 'interrupted', dispatch: 'unknown' };
 const notLaunched = { status: 'verified', browser: 'not-launched', voiceover: 'unchanged' };
 const lifetimeMs = 540_000;
+const rotorBlockReasons = [
+  'Move to an item on the web page first.',
+  'Dismiss the existing menu first.',
+  'Select an item or cancel the open rotor first.',
+  'Open the rotor first.',
+  'The rotor is no longer open.',
+];
 
 function boundedText(value) {
   if (typeof value !== 'string') {
@@ -32,6 +39,12 @@ function commandReceipt(reply, command, approvedUrl) {
   } = reply;
   if (!['sent', 'not-sent', 'unknown'].includes(dispatch)) {
     return interrupted;
+  }
+  if (command.kind === 'rotor' && outcome === 'blocked' && dispatch === 'not-sent') {
+    const reason = reply.reason ?? reply.message;
+    if (rotorBlockReasons.includes(reason)) {
+      return { outcome, dispatch, reason };
+    }
   }
   if (outcome === 'blocked' || outcome === 'interrupted') {
     return { outcome, dispatch, reason: 'The action could not be completed on the approved page.' };
@@ -79,10 +92,10 @@ async function execute(session, commandId, command, approval, signal) {
   return commandReceipt(reply, command, approval.hrefFor(commandId));
 }
 
-async function serve(lease, session, schema, approval, { signal, pollSignal, pause, capture }) {
+async function serve(lease, session, schema, approval, { signal, pollSignal, pause, previewAccess }) {
   const receipts = new Map();
   const navigate = session.capabilities.includes('navigate');
-  let preview = Boolean(capture);
+  let preview = previewAccess && typeof session.preview === 'function';
   let message = { ready: true };
   for (;;) {
     pollSignal.throwIfAborted();
@@ -102,9 +115,7 @@ async function serve(lease, session, schema, approval, { signal, pollSignal, pau
       const started = performance.now();
       message = { ready: true };
       if (typeof next.watch === 'string' && /^[a-f0-9]{32}$/.test(next.watch)) {
-        const { frame, lostAccess } = preview
-          ? await captureFrame(capture, signal, session.signal)
-          : {};
+        const { frame, lostAccess } = preview ? await captureFrame(session, signal) : {};
         if (lostAccess) {
           preview = false;
         }
@@ -179,7 +190,7 @@ function cleanupReceipt(value, opened) {
   return { status: verified ? 'verified' : 'unverified', browser, voiceover };
 }
 
-export async function runSession(lease, stop, { sdk, resolve, pause = delay, helper } = {}) {
+export async function runSession(lease, stop, { sdk, resolve, pause = delay } = {}) {
   let session;
   let cleanup = notLaunched;
   let failed = true;
@@ -195,7 +206,7 @@ export async function runSession(lease, stop, { sdk, resolve, pause = delay, hel
     sdk ??= await import('@accesslint/voiceover');
     const url = await approvedPage(lease.url, resolve);
     const approval = pageApproval(lease, resolve, url);
-    const bindPreview = await preparePreview(sdk, startup, helper);
+    const previewAccess = await hasPreviewAccess(sdk, startup);
     startup.throwIfAborted();
     cleanup = undefined;
     session = await sdk.openVoiceOver(url, {
@@ -215,7 +226,7 @@ export async function runSession(lease, stop, { sdk, resolve, pause = delay, hel
       signal,
       pollSignal,
       pause,
-      capture: bindPreview?.(session),
+      previewAccess,
     });
     failed = false;
   } catch (error) {
@@ -242,6 +253,7 @@ export function runnerBudget(env, now = Date.now()) {
     env.RUNNER_OS !== 'macOS' ||
     env.RUNNER_ARCH !== 'ARM64' ||
     env.GITHUB_EVENT_NAME !== 'workflow_dispatch' ||
+    env.WORKFLOW_REPOSITORY !== 'AccessLint/screen-reader-lab' ||
     env.GITHUB_RUN_ATTEMPT !== '1' ||
     !Number.isSafeInteger(startedAt) ||
     startedAt > now ||

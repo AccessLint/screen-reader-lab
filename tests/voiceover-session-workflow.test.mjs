@@ -81,9 +81,6 @@ test('the runner uses its own revision, locked SDK and Safari preview by default
   expect(actions[1].with['package-manager-cache']).toBe(false);
   expect(install['working-directory']).toBe(worker);
   expect(install.run).toContain('npm ci --workspaces=false --ignore-scripts');
-  const helper = job.steps.find((step) => step.run?.includes('window-preview.swift'));
-  expect(helper.run).toContain('-o "$RUNNER_TEMP/window-preview"');
-  expect(job.steps.indexOf(helper)).toBeLessThan(job.steps.indexOf(setup));
   expect(setup.with).toEqual({ 'working-directory': worker, preview: 'true' });
   expect(job.steps.indexOf(install)).toBeLessThan(job.steps.indexOf(setup));
   expect(job.steps.indexOf(setup)).toBeLessThan(job.steps.indexOf(run));
