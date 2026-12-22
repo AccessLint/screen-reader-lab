@@ -12,6 +12,17 @@ on:
       release:
         type: boolean
         default: false
+    secrets:
+      VOICEOVER_CERTIFICATE_BASE64:
+        required: false
+      VOICEOVER_CERTIFICATE_PASSWORD:
+        required: false
+      VOICEOVER_NOTARY_KEY_BASE64:
+        required: false
+      VOICEOVER_NOTARY_KEY_ID:
+        required: false
+      VOICEOVER_NOTARY_ISSUER:
+        required: false
   pull_request:
     branches: ['codex/direct-voiceover-sdk', 'codex/voiceover-*']
     paths:
