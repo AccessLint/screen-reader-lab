@@ -43,7 +43,7 @@ Setup starts `accesslint-voiceover-local`, installs the matching worker, enables
 
 To skip Screen Recording, run `./scripts/screen-reader-lab local setup --no-preview`. The same option works with `local reset`. It skips the permission request and check for that run and leaves any existing approval in place.
 
-On a fresh VM, setup turns off automatic webpage reading and tries to enable VoiceOver scripting, Automation, Accessibility and live preview for the signed observer. Setup checks the result even when stdin is closed. If it reports missing access, repeat the same command in Terminal to finish those steps.
+On a fresh VM, setup turns off automatic webpage reading and tries to enable VoiceOver scripting, Automation, Accessibility and live preview for the signed observer. In the guest, one signed observer waits for VoiceOver to finish launching and verifies the cursor before setup continues. Setup checks the result even when stdin is closed. If it reports missing access, repeat the same command in Terminal to finish those steps.
 
 MCP clients run `./scripts/screen-reader-lab local mcp` over stdio. Discovery lists the available tools without starting the VM.
 

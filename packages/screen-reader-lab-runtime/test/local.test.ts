@@ -14,12 +14,12 @@ function fixture(preview: boolean, ...results: (Result | Error)[]) {
     check: (options) =>
       checkGuestPermissions(
         options,
-        async ({ preview: requestedPreview, request, signal } = {}) => {
+        async ({ preview: requestedPreview, request, signal, waitReady } = {}) => {
           assert.equal(requestedPreview, preview);
           assert.ok(signal);
           deadline ??= signal;
           assert.equal(signal, deadline);
-          calls.push(request ?? 'check');
+          calls.push(waitReady ? 'wait-ready' : (request ?? 'check'));
           const result = results.shift();
           assert.ok(result, 'Unexpected permission check');
           if (result instanceof Error) {
@@ -61,7 +61,7 @@ test('setup requests each missing permission even when Automation needs a manual
   );
   await run();
   assert.deepEqual(calls, [
-    'check',
+    'wait-ready',
     'automation',
     'wait',
     'check',
@@ -89,7 +89,7 @@ test('setup waits for asynchronous grants before opening each settings pane once
     );
     await run();
     assert.deepEqual(calls, [
-      'check',
+      'wait-ready',
       permission,
       'wait',
       'check',
@@ -108,33 +108,41 @@ test('setup without preview waits for AppleScript without reopening VoiceOver Ut
   const permission = 'voiceover-applescript';
   const { calls, run } = fixture(false, permission, permission, permission, permission, 'verified');
   await run();
-  assert.deepEqual(calls, ['check', permission, 'wait', 'check', 'wait', 'check', 'wait', 'check']);
+  assert.deepEqual(calls, [
+    'wait-ready',
+    permission,
+    'wait',
+    'check',
+    'wait',
+    'check',
+    'wait',
+    'check',
+  ]);
 });
 
 test('passive verification returns one actionable error without opening settings', async () => {
   const { calls, operations } = fixture(true, 'screen-recording');
   await assert.rejects(verifyObserver(false, true, operations), /Screen & System Audio Recording/);
-  assert.deepEqual(calls, ['check']);
+  assert.deepEqual(calls, ['wait-ready']);
 });
 
-test('a slow first launch retries only the passive permission check', async () => {
+test('the observer handles startup once without retrying failed checks or requests', async () => {
   const timeout = new DOMException('Launch timed out', 'TimeoutError');
   const abort = new DOMException('The operation was aborted', 'AbortError');
-  const appleEvent = Object.assign(new Error('OSStatus error -1712'), { code: 1 });
-  const { calls, operations } = fixture(true, abort, appleEvent, 'verified');
+  const { calls, operations } = fixture(true, 'verified');
   await verifyObserver(false, true, operations);
-  assert.deepEqual(calls, ['check', 'wait', 'check', 'wait', 'check']);
-  const failed = fixture(false, timeout, abort, timeout);
+  assert.deepEqual(calls, ['wait-ready']);
+  const failed = fixture(false, timeout);
   await assert.rejects(failed.run(), timeout);
   assert.deepEqual(failed.calls, calls);
   const prompted = fixture(false, 'automation', abort);
   await assert.rejects(prompted.run(), abort);
-  assert.deepEqual(prompted.calls, ['check', 'automation']);
+  assert.deepEqual(prompted.calls, ['wait-ready', 'automation']);
 });
 
 test('an observer failure ends setup without retrying or prompting again', async () => {
   const error = Object.assign(new Error('VoiceOver is off'), { code: 1 });
   const { calls, run } = fixture(false, 'automation', 'automation', error);
   await assert.rejects(run(), error);
-  assert.deepEqual(calls, ['check', 'automation', 'wait', 'check']);
+  assert.deepEqual(calls, ['wait-ready', 'automation', 'wait', 'check']);
 });

@@ -122,11 +122,12 @@ async function runObserver(app: string, args: string[], signal?: AbortSignal, ti
     } else {
       await writeFile(reply, '', { mode: 0o600 });
     }
-    await runNative(
-      '/usr/bin/open',
-      ['-n', '-g', '-a', app, '--stdout', reply, '--args', '--reply', ...args],
-      stop,
-    );
+    const launch = ['-n', '-g', '-a', app, '--stdout', reply, '--args', '--reply', ...args];
+    const waitForExit = args[0] === 'wait-ready';
+    if (waitForExit) {
+      launch.unshift('-W');
+    }
+    await runNative('/usr/bin/open', launch, stop, waitForExit ? timeoutMs : undefined);
     const buffer = pipe && Buffer.alloc(65536);
     let data = '';
     for (;;) {
@@ -159,6 +160,10 @@ async function runObserver(app: string, args: string[], signal?: AbortSignal, ti
 
         return output;
       }
+
+      if (waitForExit) {
+        throw new Error('The observer exited without a complete readiness reply.');
+      }
       await delay(20, undefined, { signal: stop });
     }
   } finally {
@@ -180,21 +185,32 @@ export async function checkVoiceOverPermissions({
   preview = false,
   request,
   signal,
+  waitReady = false,
 }: {
   preview?: boolean;
   request?: z.infer<typeof voiceOverPermissionSchema>;
   signal?: AbortSignal;
+  waitReady?: boolean;
 } = {}) {
+  if (waitReady && request !== undefined) {
+    throw new Error('Waiting for VoiceOver readiness cannot request permissions.');
+  }
+
   if (request === 'screen-recording' && !preview) {
     throw new Error('Screen Recording requires preview.');
   }
 
-  const args = [preview ? 'permissions-preview' : 'permissions'];
+  const args = waitReady ? ['wait-ready'] : [preview ? 'permissions-preview' : 'permissions'];
+  if (waitReady && preview) {
+    args.push('--preview');
+  }
+
   if (request !== undefined) {
     args.push(voiceOverPermissionSchema.parse(request));
   }
 
-  const result = await runObserver(observerApp(), args, signal, request ? 120_000 : 10_000);
+  const timeoutMs = waitReady ? 65_000 : request ? 120_000 : 10_000;
+  const result = await runObserver(observerApp(), args, signal, timeoutMs);
   const next = voiceOverPermissionSchema.or(z.literal('verified')).parse(result);
   if (next === 'voiceover-applescript' && request === next) {
     await runNative('/usr/bin/open', ['-b', 'com.apple.VoiceOverUtility'], signal);

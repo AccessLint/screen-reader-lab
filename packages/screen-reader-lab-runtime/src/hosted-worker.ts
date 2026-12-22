@@ -33,6 +33,7 @@ const commands = [
     preview,
     ...permissionOptions,
   }),
+  workerCommand('wait-ready', '[--preview]', { preview }),
   workerCommand('enroll', '[--renew]', { renew }),
   workerCommand('pair', '', {}),
   workerCommand('serve', '', {}),
@@ -117,6 +118,8 @@ void runWorker(parse, async (command) => {
       return console.log(await syncWorker(defaultFile, join(__dirname, '../..'), command.values));
     case 'permissions':
       return console.log(await checkGuestPermissions(command.values));
+    case 'wait-ready':
+      return console.log(await checkGuestPermissions({ ...command.values, waitReady: true }));
     case 'authorize':
     case 'verify':
       return verifyObserver(command.name === 'authorize', !!command.values.preview);

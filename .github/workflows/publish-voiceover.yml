@@ -16,8 +16,46 @@ jobs:
       VOICEOVER_NOTARY_KEY_ID: ${{ secrets.VOICEOVER_NOTARY_KEY_ID }}
       VOICEOVER_NOTARY_ISSUER: ${{ secrets.VOICEOVER_NOTARY_ISSUER }}
 
-  publish:
+  smoke:
     needs: observer
+    runs-on: xcode-27
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version-file: package.json
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: voiceover-observer.tar
+          path: ${{ runner.temp }}
+          skip-decompress: true
+      - name: Build the SDK with the new signed observer
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bun run --filter @accesslint/voiceover build
+          tar -xf "$RUNNER_TEMP/voiceover-observer.tar" -C packages/voiceover
+          plist="node_modules/@accesslint/voiceover/native/darwin-arm64/Screen Reader Lab observer.app/Contents/Info.plist"
+          [[ $(plutil -extract SRLWaitReady raw -expect bool -o - "$plist") == true ]]
+      - name: Select VoiceOver Utility in Finder for the initial cursor check
+        run: /usr/bin/open -R "/System/Applications/Utilities/VoiceOver Utility.app"
+      - name: Set up Safari and VoiceOver
+        id: setup
+        uses: ./
+      - name: Exercise the signed observer in Safari
+        run: node tests/voiceover-packages/safari-smoke.mts
+      - name: Verify the desktop lock was released
+        if: always() && steps.setup.outcome == 'success'
+        run: node packages/voiceover/bin/voiceover-diagnostics.cjs status | jq -e '.state == "free"' >/dev/null
+
+  publish:
+    needs: smoke
     runs-on: ubuntu-latest
     permissions:
       contents: read

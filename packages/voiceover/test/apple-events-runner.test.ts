@@ -1,9 +1,63 @@
-import { expect, test } from 'bun:test';
+import { afterEach, expect, mock, spyOn, test } from 'bun:test';
+import * as fs from 'node:fs';
 import { mkdirSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDesktopJournal } from '../src/desktop-lock';
-import { createAppleEventsRunner } from '../src/apple-events-runner';
+import { checkVoiceOverPermissions, createAppleEventsRunner } from '../src/apple-events-runner';
+import * as desktopHelpers from '../src/desktop-helpers';
+
+afterEach(() => mock.restore());
+
+test.skipIf(process.platform !== 'darwin' || process.arch !== 'arm64')(
+  'readiness waits on a single observer and subsequent permission checks are immediate',
+  async () => {
+    const access = spyOn(fs, 'accessSync').mockImplementation(() => {});
+    const launches: string[][] = [];
+    const native = spyOn(desktopHelpers, 'runNative').mockImplementation(
+      async (file, args, signal, timeoutMs) => {
+        expect(file).toBe('/usr/bin/open');
+        expect(signal?.aborted).toBe(false);
+        const command = args.slice(args.indexOf('--reply') + 1);
+        launches.push(command);
+        const ready = command[0] === 'wait-ready';
+        expect(args.includes('-W')).toBe(ready);
+        expect(timeoutMs).toBe(ready ? 65_000 : undefined);
+        const output = launches.length === 1 ? 'automation' : 'verified';
+        const reply = args[args.indexOf('--stdout') + 1];
+        if (!reply) {
+          throw new Error('Missing observer reply path.');
+        }
+        fs.writeFileSync(reply, `${JSON.stringify({ code: 0, output })}\n`);
+
+        return '';
+      },
+    );
+    await expect(checkVoiceOverPermissions({ waitReady: true })).resolves.toBe('automation');
+    await expect(checkVoiceOverPermissions({ request: 'automation' })).resolves.toBe('verified');
+    await expect(checkVoiceOverPermissions({ preview: true })).resolves.toBe('verified');
+    await expect(checkVoiceOverPermissions({ waitReady: true, preview: true })).resolves.toBe(
+      'verified',
+    );
+    expect(access).toHaveBeenCalled();
+    expect(launches).toEqual([
+      ['wait-ready'],
+      ['permissions', 'automation'],
+      ['permissions-preview'],
+      ['wait-ready', '--preview'],
+    ]);
+    native.mockResolvedValue('');
+    await expect(checkVoiceOverPermissions({ waitReady: true })).rejects.toThrow(
+      'without a complete readiness reply',
+    );
+  },
+);
+
+test('readiness cannot be combined with a permission prompt', async () => {
+  await expect(
+    checkVoiceOverPermissions({ waitReady: true, request: 'automation' }),
+  ).rejects.toThrow('cannot request permissions');
+});
 
 test('the Apple Events runner returns a changed announcement without replaying a stale phrase', async () => {
   const stop = new AbortController();

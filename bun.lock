@@ -35,7 +35,7 @@
     },
     "packages/voiceover": {
       "name": "@accesslint/voiceover",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "bin": {
         "voiceover-diagnostics": "bin/voiceover-diagnostics.cjs",
       },
@@ -359,6 +359,8 @@
     "why-is-node-running": ["why-is-node-running@3.2.1", "", { "bin": { "why-is-node-running": "cli.js" } }, "sha512-Tb2FUhB4vUsGQlfSquQLYkApkuPAFQXGFzxWKHHumVz2dK+X1RUm/HnID4+TfIGYJ1kTcwOaCk/buYCEJr6YjQ=="],
 
     "zod": ["zod@4.6.7", "", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
+
+    "@accesslint/voiceover-session/@accesslint/voiceover": ["@accesslint/voiceover@1.4.0", "", { "dependencies": { "tldts": "~7.6.8", "zod": "~4.6.7" }, "bin": { "voiceover-diagnostics": "bin/voiceover-diagnostics.cjs" } }, "sha512-EQ07s13AIKmZuxyLzadG9vVkNDnjzqpNK7VkR9kVmq5rAahWeHcpVPkpXihLkvo8+sfHW4DnDl0vMXH0JdhE+g=="],
 
     "bun-types/undici-types": ["undici-types@6.21.0", "", {}, "sha512-iwDZqg0QAGrg9Rav5H4n0M64c3mkR59cJ6wQp+7C4nI0gsmExaedaYLNO44eT4AtBBwjbTiGPMlt2Md0T9H9JQ=="],
   }
