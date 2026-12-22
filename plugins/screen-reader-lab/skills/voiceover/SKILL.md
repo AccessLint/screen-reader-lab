@@ -16,9 +16,11 @@ For a new page test, ask for the exact HTTP or HTTPS URL if missing. Call `voice
 
 Honor a requested Mac or route. For paired-only or cloud-only requests, stop if that route is unavailable. Choose a route automatically only when the user left it open.
 
-- **Restrictions.** For `approval_required`, share the returned `approvalUrl` and repeat discovery after the user updates the rules. Stop on a blocked paired URL, revoked access or unverified cleanup. A cloud reason of `blocked` makes the page ineligible for cloud testing even with new rules. Never change the URL, Mac or account to bypass a refusal.
+- **Restrictions.** If `cloud.reason` is `approval_required`, share `cloud.approvalUrl` and repeat discovery after the user updates the rules. Stop on a blocked paired URL, revoked access or unverified cleanup. A cloud reason of `blocked` makes the page ineligible for cloud testing even with new rules. Never change the URL, Mac, repository or account to bypass a refusal.
 - **Paired Mac.** Prefer this route. Use `url` alone for the workspace default or automatic selection. Add the returned string `workerId` only for a specifically requested Mac. Clarify duplicate names. If the requested Mac is missing or unavailable, report that and stop. Omit `target`, `repository` and `confirmed`.
-- **Temporary Mac.** Consider this route only when explicitly requested or when automatic selection finds no paired Mac available because it is absent, offline or busy. Require `cloud.approved: true` for this URL and choose the exact `owner/repo` from `cloud.repositories`. Ask which repository if ambiguous. If either is unavailable or the billing context conflicts, stop and explain. Name the repository and exact HTTPS destination. Explain that the job uses the repository owner’s GitHub Actions minutes and may incur charges. Get explicit permission for **one launch** each time. Use `url`, `target: "cloud"`, the exact `repository` and `confirmed: true`, omitting `workerId`. Cloud pages and redirects require approved public HTTPS addresses with simple paths, without credentials, ports, queries or fragments.
+- **Temporary Mac.** Consider this route only when explicitly requested or when no paired Mac is available because it is absent, offline or busy. Require `cloud.approved: true` for this URL and an exact `owner/repo` from `cloud.repositories`. Ask which repository if ambiguous. If either is unavailable or the billing context conflicts, stop and explain. Pages and redirect destinations require approved public HTTPS URLs with simple paths and no credentials, explicit ports, query strings or fragments.
+
+Before each temporary Mac launch, name the repository and exact HTTPS destination. Explain that the job uses the repository owner’s GitHub Actions minutes and may incur charges. The standard workflow returns text without live preview or recording. Get explicit permission for **one launch**. Only then pass `url`, `target: "cloud"`, the exact `repository` and `confirmed: true`, omitting `workerId`. Never substitute another repository.
 
 Call `voiceover_session_open` **once** with the chosen arguments. Keep any returned ID with this URL. While `phase` is `opening`, poll `voiceover_session_status` with that ID. Respect rate limits. Wait for `ready` before sending commands. On failed or interrupted startup, report the reason and proceed to cleanup if you have an ID. Never retry a launch or fall back to another Mac, even after a timeout.
 
@@ -37,7 +39,7 @@ For specific tasks, use only commands offered by both the tool schema and the se
 
 ## Close and report
 
-Leave preview controls to the user. Stopping preview alone leaves the session open.
+On a paired Mac, leave preview controls to the user. Stopping preview alone leaves the session open. Temporary sessions last up to nine minutes from launch, including startup, and expire after five minutes without a new command once ready. Status checks do not extend the session.
 
 - For a status-only request, leave the session untouched.
 - Close on request and on errors. After a successful test, close by default. If the user explicitly wants to keep testing, leave the healthy session open and give its ID and expiry when known.

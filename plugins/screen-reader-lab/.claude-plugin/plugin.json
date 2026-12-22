@@ -1,7 +1,7 @@
 {
   "name": "screen-reader-lab",
   "displayName": "Screen Reader Lab",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Check what VoiceOver announces in Safari as you navigate headings, links and forms on websites you approve.",
   "author": {
     "name": "AccessLint",
