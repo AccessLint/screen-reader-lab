@@ -5,7 +5,7 @@ metadata:
   internal: true
 ---
 
-Use the hosted AccessLint connection at `https://mcp.accesslint.com/mcp`. Keep sign-in, pairing codes, permissions and website approvals under the user's control. Never ask for credentials in chat or switch to the local VM plugin.
+For VoiceOver, use only the hosted AccessLint connection at `https://mcp.accesslint.com/mcp`. Keep sign-in, pairing codes, permissions and website approvals under the user's control. Never ask for credentials in chat.
 
 ## Check the connection
 

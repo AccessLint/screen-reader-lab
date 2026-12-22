@@ -72,6 +72,6 @@ In Claude Code, `/screen-reader-lab:voiceover` followed by the URL runs a short 
 
 If a paired Mac is missing, verify the workspace in [Mac settings](https://app.accesslint.com/settings/voiceover_workers) and reconnect Claude. If a page is blocked, compare the exact URL and any redirect with your approved websites. If cleanup is unverified, stop and check the same session before starting another.
 
-See the [testing guide](https://www.accesslint.com/help/test-with-voiceover/) or [contact support](mailto:support@accesslint.com). To disconnect Claude, [revoke its access](https://app.accesslint.com/settings/connections). To run a VM directly on your Mac, install the [local plugin](https://github.com/AccessLint/skills/tree/main/plugins/screen-reader-lab) with the ID `screen-reader-lab-local@accesslint`.
+See the [testing guide](https://www.accesslint.com/help/test-with-voiceover/) or [contact support](mailto:support@accesslint.com). To disconnect Claude, [revoke its access](https://app.accesslint.com/settings/connections).
 
 [Privacy policy](https://www.accesslint.com/privacy/#screen-reader-lab) · [Subprocessors](https://www.accesslint.com/subprocessors/#screen-reader-lab) · [Terms of service](https://www.accesslint.com/terms/)
