@@ -8,14 +8,7 @@ You need an AccessLint account with VoiceOver enabled and a website you have per
 
 In Claude or Cowork, open **Screen Reader Lab** in [Your plugins](https://claude.ai/customize/plugins/yours). Under **Connectors**, connect AccessLint and sign in to the workspace you use for testing. If you have a plugin ZIP, choose **Add → Upload plugin** first.
 
-In Claude Code, run these commands in your terminal to install from the repository.
-
-```sh
-claude plugin marketplace add AccessLint/screen-reader-lab
-claude plugin install screen-reader-lab@accesslint-lab
-```
-
-From a checkout, use `claude plugin marketplace add ./` at the repository root for the first command. Start a new Claude Code session, open `/mcp` and select `plugin:screen-reader-lab:accesslint` to sign in through OAuth. The plugin connects to `https://mcp.accesslint.com/mcp` and runs no local installer.
+For Claude Code, follow the [installation instructions in the project README](https://github.com/AccessLint/screen-reader-lab#test-with-an-assistant). Start a new session, open `/mcp` and select `plugin:screen-reader-lab:accesslint` to sign in through OAuth. The plugin connects to `https://mcp.accesslint.com/mcp` and runs no local installer.
 
 ## Set up a test
 
@@ -25,11 +18,11 @@ From a checkout, use `claude plugin marketplace add ./` at the repository root f
 
 ### Paired Mac
 
-Open [Screen Reader Lab for Mac](https://github.com/AccessLint/screen-reader-lab-mac/releases/latest) and follow the setup guide inside the virtual Mac. Choose **Connect to AccessLint** and enter the pairing code only in AccessLint. You’ll need Apple silicon, macOS 26 or later and an initial download of about 27 GB. Keep the Mac awake and the virtual Mac signed in.
+Follow [AccessLint’s Mac pairing guide](https://www.accesslint.com/help/test-with-voiceover/#pair-your-mac) on your Mac. You’ll need Apple silicon, macOS 26 or later and about 27 GB for the initial download. Enter the pairing code only in AccessLint. Once paired, keep the Mac awake and the virtual Mac signed in.
 
 ### Temporary Mac on GitHub Actions
 
-If Claude lists your repository, go to step 3. Otherwise, install the [Screen Reader Lab GitHub App](https://github.com/apps/screen-reader-lab/installations/new) using **Only select repositories**. Ask “Set up GitHub Actions for OWNER/REPO. Show me the workflow before opening a draft pull request.”
+If Claude lists your repository, go to step 3. Otherwise, follow [AccessLint’s GitHub Actions guide](https://www.accesslint.com/help/test-with-voiceover/#github-actions) to authorize the Screen Reader Lab GitHub App for the selected repository. Ask “Set up GitHub Actions for OWNER/REPO. Show me the workflow before opening a draft pull request.”
 
 The app requests Actions read/write and Metadata read. In a linked organization workspace, members with temporary Mac access can see configured repository names and start tests even in private repositories they cannot access directly on GitHub.
 

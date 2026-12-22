@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Connect Screen Reader Lab to Claude, pair a Mac, check VoiceOver availability or set up GitHub Actions with a customer-authorized workflow pull request.
+description: Check the AccessLint connection and VoiceOver availability, help users pair a Mac, or open a draft pull request for a GitHub Actions workflow with the user's approval.
 metadata:
   internal: true
 ---
@@ -12,7 +12,7 @@ For VoiceOver, use only the hosted AccessLint connection at `https://mcp.accessl
 Call `voiceover_workers_list` with `{}` or with `url` if the user supplied a specific test page. Keep secrets out of URLs. Report the returned Mac names, statuses, preferred Mac and repositories in `cloud.repositories`. Without a URL, `cloud.approved: false` is expected. With a URL, report its eligibility and share `cloud.approvalUrl` if `cloud.reason` is `approval_required`. For availability alone, stop here. Never open a session during setup.
 
 - If tools are missing, have the user connect through OAuth under **Connectors** on the plugin page. In Claude Code, use `/mcp` and select `plugin:screen-reader-lab:accesslint`. Match the AccessLint account and workspace in [Mac settings](https://app.accesslint.com/settings/voiceover_workers), then reconnect. API keys cannot run VoiceOver.
-- If only `voiceover_setup` is available, call it with `{}` for pairing help. For unknown inventory, check the connection before suggesting a new pairing. A legacy connection may already have a Mac.
+- If only `voiceover_setup` is available or inventory is unknown, check the connection and workspace before suggesting a new pairing. A legacy connection may already have a Mac. For pairing requests, share the guide below.
 - If a paired Mac is offline, check that the host is awake and the guest is signed in. For **Waiting for DNS**, wait a few minutes and choose **Check Again**. For a busy Mac, let the current session finish.
 
 ## Set up GitHub Actions
@@ -21,7 +21,7 @@ Use the customer's local GitHub CLI only when they request a workflow PR. Explai
 
 Confirm the AccessLint workspace and exact GitHub.com `OWNER/REPO`. Accept only a repository name matching `^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$` and reject `.` or `..` as the repository. Check `voiceover_workers_list` with `{}` when available. If `cloud.repositories` already includes that repository, report it and stop.
 
-Explain that members with temporary Mac access in a linked organization workspace can see configured repository names and launch tests even without individual access to those repositories on GitHub. Have the owner install [Screen Reader Lab](https://github.com/apps/screen-reader-lab/installations/new) using **Only select repositories** with Actions read/write and Metadata read.
+Explain that members with temporary Mac access in a linked organization workspace can see configured repository names and launch tests even without individual access to those repositories on GitHub. If the Screen Reader Lab GitHub App needs access, refer the owner to step 1 of [AccessLint’s GitHub Actions guide](https://www.accesslint.com/help/test-with-voiceover/#github-actions). The owner chooses **Only select repositories** and grants Actions read/write and Metadata read access. Leave this authorization to the owner.
 
 Use `gh api --hostname github.com` for GitHub requests. Let `gh` handle authentication. Never inspect credentials, use a service account or send GitHub credentials to AccessLint. If sign-in is needed, ask the user to run `gh auth login --hostname github.com` locally. Without access to their terminal, give them the read-only checks to run locally, then the reviewed commands after approval. Never use a remote sandbox's GitHub identity.
 
@@ -67,9 +67,10 @@ Repeat the read-only checks. If the account, repository, base, release or diff c
 
 On conflict, failure or uncertain outcome, stop and report any confirmed branch or PR for inspection. Never blindly retry a write. After the customer merges, check `voiceover_workers_list` again. Only report readiness once the repository appears in `cloud.repositories`. Registration can take time. Ask separately before any test.
 
-## Pair a Mac when requested
+## Help the user pair a Mac
 
-1. Before pairing, save the narrowest matching rule in **Approved websites** for the selected workspace. A full URL covers just that page, including the trailing slash. A hostname covers HTTPS on port 443 for that host alone. Paired and temporary Macs share these rules. Never broaden them to bypass a block.
-2. On an Apple silicon Mac running macOS 26 or later, have the user download the app ZIP from [Screen Reader Lab for Mac](https://github.com/AccessLint/screen-reader-lab-mac/releases/latest). Open the app and choose **Download** (about 27 GB the first time). Complete the Automation, Accessibility, VoiceOver AppleScript and Screen Recording prompts inside the virtual Mac.
-3. Choose **Connect to AccessLint**, copy the code and choose **Open AccessLint**. Enter the code only in AccessLint within ten minutes, select the workspace, name the Mac and approve the pairing.
-4. Once connected, check `voiceover_workers_list` again. If the user also asked to test a page, continue with the [VoiceOver workflow](../voiceover/SKILL.md) on this connection.
+When the user asks to pair a Mac, share [AccessLint’s Mac pairing guide](https://www.accesslint.com/help/test-with-voiceover/#pair-your-mac). Leave installation, permissions and pairing to the user. Never provide a direct download link, run an installer or ask for a pairing code.
+
+Recommend the narrowest matching rule in **Approved websites** for the selected workspace. A full URL covers just that page, including the trailing slash. A hostname covers HTTPS on port 443 for that host alone. Paired and temporary Macs share these rules. Never broaden them to bypass a block.
+
+Wait for the user to confirm pairing. Then check `voiceover_workers_list` again. If the user also asked to test a page, continue with the [VoiceOver workflow](../voiceover/SKILL.md) on this connection.
