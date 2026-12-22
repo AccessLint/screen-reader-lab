@@ -2,6 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import {
   VoiceOverStartupError,
   createVoiceOverReservation,
+  openVoiceOver,
   type VoiceOverCleanup,
   type appleEventsCommandSchema,
   type VoiceOverSession,
@@ -12,9 +13,9 @@ import { testUrlSchema } from './config.js';
 import { createSessionView } from './session-view.js';
 
 type Navigation = VoiceOverSessionOptions['navigation'];
-type OpenSession = (
+export type OpenSession = (
   url: URL,
-  options: { signal: AbortSignal; navigation?: Navigation },
+  options: VoiceOverSessionOptions & { signal: AbortSignal },
 ) => Promise<VoiceOverSession>;
 type CommandRequest = {
   sessionId: string;
@@ -67,6 +68,10 @@ function cleanupReceipt(cleanup?: VoiceOverCleanup) {
     browser: cleanup.browser,
     voiceover: cleanup.voiceover,
   };
+}
+
+export function guestSessions(open: OpenSession = openVoiceOver): OpenSession {
+  return (target, options) => open(target, { ...options, isolated: true });
 }
 
 export function createGatewayLeases(

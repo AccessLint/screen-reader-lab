@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
+import { openVoiceOver } from '@accesslint/voiceover';
 import manifest from '../package.json' with { type: 'json' };
 import {
   checkIn,
@@ -120,7 +121,7 @@ async function setup(path: string, preview: boolean) {
   await verifyObserver(true, preview);
   await enroll(path);
   console.error('Starting the worker in this terminal. Press Control-C to stop.');
-  await serve(path);
+  await serve(path, openVoiceOver);
 }
 
 async function run(command: ReturnType<typeof parse>) {
@@ -132,14 +133,14 @@ async function run(command: ReturnType<typeof parse>) {
     case 'setup':
       return setup(command.values.enrollment ?? defaultFile, !!command.values.preview);
     case 'stdio':
-      return serveLocal(command.values['test-url']);
+      return serveLocal(openVoiceOver, command.values['test-url']);
     case 'enroll':
       return enroll(command.values.enrollment ?? defaultFile, {
         railsUrl: command.values['rails-url'],
         renew: command.values.renew,
       });
     case 'serve':
-      return serve(command.values.enrollment ?? defaultFile);
+      return serve(command.values.enrollment ?? defaultFile, openVoiceOver);
     case 'wait':
       return waitForTunnel(command.values.enrollment ?? defaultFile);
     case 'doctor': {

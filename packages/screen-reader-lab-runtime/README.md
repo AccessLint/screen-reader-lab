@@ -68,6 +68,8 @@ If the opened session lists `navigate` in `capabilities`, you can change pages i
 
 Local sessions can visit pages on the starting site, including sibling subdomains. Paired Macs follow the approved domain rules. Sessions pinned to one URL stay on that page. After cleanup, you can start a new session or run `./scripts/screen-reader-lab local stop`.
 
+The local and hosted VM workers leave the page title intact. They use the native Safari window ID to check focus and capture previews. Let the worker open Safari and keep its window in front. The development CLI retains the title marker for shared desktops.
+
 ### Test a development server on your Mac
 
 For an app running on port `3000`, run this in a separate terminal on your Mac.

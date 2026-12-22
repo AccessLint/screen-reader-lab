@@ -15,6 +15,7 @@ import type {
 } from '@accesslint/voiceover';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { createGatewayHandler } from '../src/gateway-handler.ts';
+import { guestSessions } from '../src/gateway-leases.ts';
 import { metadataPath } from '../src/gateway-oauth.ts';
 
 test('an OAuth caller opens, reads, and closes its hosted VoiceOver session over MCP', async (t) => {
@@ -26,7 +27,9 @@ test('an OAuth caller opens, reads, and closes its hosted VoiceOver session over
   const calls: string[] = [];
   const binding = { worker_id: '11', account_id: '12', user_id: '13' };
   const navigations: unknown[] = [];
-  const open: Parameters<typeof createGatewayHandler>[1] = async (url, { navigation }) => {
+  const open = guestSessions(async (url, { navigation, signal, isolated }) => {
+    assert.equal(isolated, true);
+    assert.equal(signal.aborted, false);
     navigations.push(navigation);
     assert.equal(url.href, target);
     calls.push('open');
@@ -92,7 +95,7 @@ test('an OAuth caller opens, reads, and closes its hosted VoiceOver session over
     };
 
     return session;
-  };
+  });
   const server = createServer((req, res) => {
     if (req.url === '/jwks') {
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(keys));

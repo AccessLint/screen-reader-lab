@@ -1,13 +1,14 @@
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
-import { checkAppleEvents, openVoiceOver } from '@accesslint/voiceover';
+import { checkAppleEvents } from '@accesslint/voiceover';
 import { PairingError } from './device-grant.js';
 import { checkIn, readEnrollment, serviceConfig } from './enrollment.js';
 import { probeTunnel, runTunnel } from './tunnel.js';
 import { createGatewayHandler } from './gateway-handler.js';
+import type { OpenSession } from './gateway-leases.js';
 
-export async function serve(path: string) {
+export async function serve(path: string, openSession: OpenSession) {
   const saved = readEnrollment(path);
   const stop = new AbortController();
   const shutdown = () => stop.abort();
@@ -31,9 +32,7 @@ export async function serve(path: string) {
       throw new Error('Finish enrollment before starting the service.');
     }
     const config = serviceConfig(path, reply.assignment);
-    const gateway = createGatewayHandler(config, (target, { signal, navigation }) =>
-      openVoiceOver(target, { signal, navigation }),
-    );
+    const gateway = createGatewayHandler(config, openSession);
     const server = createServer((request, response) => {
       void gateway.request(request, response).catch(() => {
         if (!response.headersSent) {
