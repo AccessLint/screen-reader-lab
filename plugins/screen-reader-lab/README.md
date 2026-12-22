@@ -6,33 +6,25 @@ You need an AccessLint account with VoiceOver enabled and a website you have per
 
 ## Connect to AccessLint
 
-In Claude or Cowork, open **Screen Reader Lab** in [Your plugins](https://claude.ai/customize/plugins/yours). Under **Connectors**, connect AccessLint and sign in to the workspace you use for testing. If you have a plugin ZIP, choose **Add → Upload plugin** first.
-
-For Claude Code, follow the [installation instructions in the project README](https://github.com/AccessLint/screen-reader-lab#test-with-an-assistant). Start a new session, open `/mcp` and select `plugin:screen-reader-lab:accesslint` to sign in through OAuth. The plugin connects to `https://mcp.accesslint.com/mcp` and runs no local installer.
+In [Your plugins](https://claude.ai/customize/plugins/yours), open **Screen Reader Lab → Connectors** and sign in to AccessLint. In Claude Code, [install the plugin](https://github.com/AccessLint/screen-reader-lab#test-with-an-assistant), then select `plugin:screen-reader-lab:accesslint` in `/mcp`.
 
 ## Set up a test
 
-1. Ask “Which Macs and GitHub repositories can I use?” or run `/screen-reader-lab:setup` in Claude Code. This check leaves sessions and repositories untouched.
-2. In [Approved websites](https://app.accesslint.com/settings/voiceover_workers), save the exact page address, including the trailing slash. For the examples below, approve `https://www.accesslint.com/help/test-with-voiceover/`.
-3. Choose where to run Safari and VoiceOver.
+Ask “Set up Screen Reader Lab” or run `/screen-reader-lab:setup`. Choose a Mac, then [approve your test page](https://app.accesslint.com/settings/voiceover_workers) in the same workspace.
 
 ### Paired Mac
 
-Follow [AccessLint’s Mac pairing guide](https://www.accesslint.com/help/test-with-voiceover/#pair-your-mac) on your Mac. You’ll need Apple silicon, macOS 26 or later and about 27 GB for the initial download. Enter the pairing code only in AccessLint. Once paired, keep the Mac awake and the virtual Mac signed in.
+Follow the [Mac pairing guide](https://www.accesslint.com/help/test-with-voiceover/#pair-your-mac). Enter the code only in AccessLint. Keep your Mac awake and the virtual Mac signed in.
 
 ### Temporary Mac on GitHub Actions
 
-If Claude lists your repository, go to step 3. Otherwise, follow [AccessLint’s GitHub Actions guide](https://www.accesslint.com/help/test-with-voiceover/#github-actions) to authorize the Screen Reader Lab GitHub App for the selected repository. Ask “Set up GitHub Actions for OWNER/REPO. Show me the workflow before opening a draft pull request.”
+Tell Claude which repository to use. If prompted, [connect GitHub](https://www.accesslint.com/help/test-with-voiceover/#github-actions). Back in chat, replace `OWNER/REPO` with your repository name.
 
-The app requests Actions read/write and Metadata read. In a linked organization workspace, members with temporary Mac access can see configured repository names and start tests even in private repositories they cannot access directly on GitHub.
+> Check Screen Reader Lab setup for OWNER/REPO.
 
-1. Claude checks the repository through your local [GitHub CLI](https://cli.github.com/) account and shows you a single workflow file pinned to a verified runner release. If Claude cannot use your terminal, it gives you the commands to run locally. Setup stops if a verified release is unavailable.
-2. Review the change. Once you approve, Claude creates a branch and opens a draft pull request without changing your checkout. After you merge it, ask Claude to check the connection again.
-3. Before **each launch**, confirm the listed repository and exact HTTPS destination. Each session uses the repository owner’s GitHub Actions minutes and may incur charges.
+If a workflow is missing, review Claude’s preview before approving a draft PR. Merge it yourself and repeat the check.
 
-AccessLint upgrades HTTP to HTTPS before checking approval. The requested page and any redirect destination must use approved public HTTPS URLs with simple paths and no credentials, explicit ports, query strings or fragments.
-
-On a temporary Mac you can move the VoiceOver cursor, use the rotor, activate controls and navigate to other approved pages when available. Use a paired Mac for text entry. Temporary sessions last up to nine minutes from launch, including startup, and expire after five idle minutes once ready.
+Confirm the repository and public HTTPS page before each launch. Tests use the repository owner’s Actions minutes and may incur charges. Use a paired Mac for typing.
 
 ## Try these prompts
 

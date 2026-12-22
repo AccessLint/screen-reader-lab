@@ -15,11 +15,9 @@ In Claude Code, install the [hosted plugin](plugins/screen-reader-lab/README.md)
 
 ### Use a temporary Mac with Screen Reader Lab
 
-If your account has GitHub Actions access in AccessLint, you can test a public HTTPS page on a temporary Mac. Each session uses the selected repository owner's GitHub Actions minutes and may incur charges. In a supported chat, choose **Watch live** to see the Safari test window and VoiceOver overlays. Use a paired Mac for text entry.
+Ask your assistant “Set up Screen Reader Lab for OWNER/REPO.” It will check your workspace and guide you through [connecting GitHub](https://www.accesslint.com/help/test-with-voiceover/#github-actions) if needed.
 
-1. [Install the GitHub App](https://github.com/apps/screen-reader-lab/installations/new) on a repository you want your workspace to use.
-2. Ask Claude, ChatGPT or Codex to [propose a workflow](plugins/screen-reader-lab/README.md#temporary-mac-on-github-actions). Review the pinned revision before authorizing a draft pull request.
-3. After merging, check that your assistant lists the repository. Save the exact page in [Approved websites](https://app.accesslint.com/settings/voiceover_workers). Confirm the repository, page and possible charges before each launch.
+[Approve the page](https://app.accesslint.com/settings/voiceover_workers) before testing. Each launch requires confirmation and uses the repository owner’s Actions minutes, which may incur charges.
 
 ## Write automated tests
 
