@@ -9,7 +9,7 @@ Use the hosted AccessLint connection at `https://mcp.accesslint.com/mcp`. Keep s
 
 ## Check the connection
 
-Call `voiceover_workers_list` with `{}` or with `url` if the user supplied a specific test page. Keep secrets out of URLs. Report the returned Mac names, statuses, preferred Mac and any approval or cloud eligibility for that URL. For availability alone, report any repositories in `cloud.repositories` and stop here. Never open a session during setup.
+Call `voiceover_workers_list` with `{}` or with `url` if the user supplied a specific test page. Keep secrets out of URLs. Report the returned Mac names, statuses, preferred Mac and repositories in `cloud.repositories`. Without a URL, `cloud.approved: false` is expected. With a URL, report its eligibility and share `cloud.approvalUrl` if `cloud.reason` is `approval_required`. For availability alone, stop here. Never open a session during setup.
 
 - If tools are missing, have the user connect through OAuth under **Connectors** on the plugin page. In Claude Code, use `/mcp` and select `plugin:screen-reader-lab:accesslint`. Match the AccessLint account and workspace in [Mac settings](https://app.accesslint.com/settings/voiceover_workers), then reconnect. API keys cannot run VoiceOver.
 - If only `voiceover_setup` is available, call it with `{}` for pairing help. For unknown inventory, check the connection before suggesting a new pairing. A legacy connection may already have a Mac.
@@ -17,9 +17,11 @@ Call `voiceover_workers_list` with `{}` or with `url` if the user supplied a spe
 
 ## Set up GitHub Actions
 
-Use the customer's local GitHub CLI only when they ask to set up a workflow PR. A status check, pairing request or page test never authorizes a repository change. Never merge a PR or start a session during setup.
+Use the customer's local GitHub CLI only when they request a workflow PR. Explain that setup contacts GitHub directly through the CLI and requests the runner revision from AccessLint’s public API. Keep test URLs, page content and session results out of GitHub requests, commits and PRs. A status check, pairing request or page test never authorizes a repository change. Never merge a PR or start a session during setup.
 
-Confirm the AccessLint workspace and exact GitHub.com `OWNER/REPO`. Accept only a repository name matching `^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$` and reject `.` or `..` as the repository. Check `voiceover_workers_list` with `{}` when available. If `cloud.repositories` already includes that repository, report it and stop. Otherwise ask the owner to install [Screen Reader Lab](https://github.com/apps/screen-reader-lab/installations/new) for that repository with Actions read/write and Metadata read.
+Confirm the AccessLint workspace and exact GitHub.com `OWNER/REPO`. Accept only a repository name matching `^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$` and reject `.` or `..` as the repository. Check `voiceover_workers_list` with `{}` when available. If `cloud.repositories` already includes that repository, report it and stop.
+
+Explain that members with temporary Mac access in a linked organization workspace can see configured repository names and launch tests even without individual access to those repositories on GitHub. Have the owner install [Screen Reader Lab](https://github.com/apps/screen-reader-lab/installations/new) using **Only select repositories** with Actions read/write and Metadata read.
 
 Use `gh api --hostname github.com` for GitHub requests. Let `gh` handle authentication. Never inspect credentials, use a service account or send GitHub credentials to AccessLint. If sign-in is needed, ask the user to run `gh auth login --hostname github.com` locally. Without access to their terminal, give them the read-only checks to run locally, then the reviewed commands after approval. Never use a remote sandbox's GitHub identity.
 
@@ -51,7 +53,9 @@ jobs:
       request_id: ${{ inputs.request_id }}
 ```
 
-Explain that the workflow uses GitHub OIDC without repository secrets. Existing CI may run on push or PR. Each later launch uses the repository owner's macOS Actions minutes and may incur charges. Wait for explicit approval of this draft PR before any write.
+Explain that the workflow accepts only a request ID. AccessLint verifies the GitHub job through OIDC before sending the approved URL to the Mac. The workflow needs no repository secrets. People with access to the run can see job details and logs. The standard workflow returns text without live preview or recording.
+
+Existing CI may run on push or PR. Each later launch requires separate confirmation and uses the repository owner's macOS Actions minutes, which may incur charges. Wait for explicit approval of this draft PR before any write.
 
 ### Create the approved draft
 
