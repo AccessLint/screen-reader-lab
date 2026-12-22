@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 
 const readme = readFileSync('plugins/screen-reader-lab/README.md', 'utf8');
 const skill = readFileSync('plugins/screen-reader-lab/skills/setup/SKILL.md', 'utf8');
+const workflow = readFileSync('plugins/screen-reader-lab/skills/setup/references/workflow.md', 'utf8');
 
-for (const [file, content] of Object.entries({ readme, skill })) {
+for (const [file, content] of Object.entries({ readme, skill: [skill, workflow].join('\n') })) {
   test(`the hosted plugin keeps Mac and GitHub setup in AccessLint's guides in ${file}`, () => {
     expect(content).not.toContain('screen-reader-lab-mac/releases/');
     expect(content).not.toContain('github.com/apps/screen-reader-lab/installations');

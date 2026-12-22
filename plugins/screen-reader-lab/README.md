@@ -6,38 +6,25 @@ You need an AccessLint account with VoiceOver enabled and a website you have per
 
 ## Connect to AccessLint
 
-In Claude or Cowork, open **Screen Reader Lab** in [Your plugins](https://claude.ai/customize/plugins/yours). Under **Connectors**, connect AccessLint and sign in to the workspace you use for testing. If you have a plugin ZIP, choose **Add → Upload plugin** first.
-
-For Claude Code, follow the [installation instructions in the project README](https://github.com/AccessLint/screen-reader-lab#test-with-an-assistant). Start a new session, open `/mcp` and select `plugin:screen-reader-lab:accesslint` to sign in through OAuth. The plugin connects to `https://mcp.accesslint.com/mcp` and runs no local installer.
+In [Your plugins](https://claude.ai/customize/plugins/yours), open **Screen Reader Lab → Connectors** and sign in to AccessLint. In Claude Code, [install the plugin](https://github.com/AccessLint/screen-reader-lab#test-with-an-assistant), then select `plugin:screen-reader-lab:accesslint` in `/mcp`.
 
 ## Set up a test
 
-Ask “Which Macs and GitHub repositories can I use?” or run `/screen-reader-lab:setup` in Claude Code. This check leaves sessions and repositories untouched. Choose **Use my Mac** or, if available, **Use a temporary Mac with GitHub Actions**. A paired Mac needs no GitHub access.
-
-Before testing, save the exact page address in [Approved websites](https://app.accesslint.com/settings/voiceover_workers) for your workspace. For the examples below, approve `https://www.accesslint.com/help/test-with-voiceover/`, including the trailing slash.
+Ask “Set up Screen Reader Lab” or run `/screen-reader-lab:setup`. Choose a Mac, then [approve your test page](https://app.accesslint.com/settings/voiceover_workers) in the same workspace.
 
 ### Paired Mac
 
-Follow [AccessLint’s Mac pairing guide](https://www.accesslint.com/help/test-with-voiceover/#pair-your-mac) on your Mac. You’ll need Apple silicon, macOS 26 or later and about 27 GB for the initial download. Enter the pairing code only in AccessLint. Once paired, keep the Mac awake and the virtual Mac signed in.
+Follow the [Mac pairing guide](https://www.accesslint.com/help/test-with-voiceover/#pair-your-mac). Enter the code only in AccessLint. Keep your Mac awake and the virtual Mac signed in.
 
 ### Temporary Mac on GitHub Actions
 
-Replace `OWNER/REPO` with the repository you want to use. Start with this check, including when you return from GitHub.
+Tell Claude which repository to use. If prompted, [connect GitHub](https://www.accesslint.com/help/test-with-voiceover/#github-actions). Back in chat, replace `OWNER/REPO` with your repository name.
 
 > Check Screen Reader Lab setup for OWNER/REPO.
 
-- **Repository available.** Skip setup. Each launch uses the repository owner’s GitHub Actions minutes. Confirm the listed repository, exact HTTPS destination and possible charges before each launch.
-- **Connection unclear or lost.** Check the AccessLint workspace and the GitHub account or organization that owns the repository. If a previously connected repository disappears, stop and ask the owner to check access.
-- **First connection.** Follow [AccessLint’s GitHub Actions guide](https://www.accesslint.com/help/test-with-voiceover/#github-actions). The Screen Reader Lab GitHub App needs Metadata read and Actions read/write across all workflows in the selected repository. In a linked organization workspace, members with temporary Mac access can see configured repository names and start tests even without individual GitHub access. If you requested owner approval, wait for approval and check again.
-- **Connected, workflow pending.** If you just merged the workflow, give GitHub time to register it and repeat the check. Otherwise ask “Preview the Screen Reader Lab workflow for OWNER/REPO.”
+If a workflow is missing, review Claude’s preview before approving a draft PR. Merge it yourself and repeat the check.
 
-For a preview, Claude uses your local [GitHub CLI](https://cli.github.com/) account to check for existing work. It links any existing workflow, setup branch or pull request for review. Otherwise it shows one workflow file pinned to a verified release. If Claude cannot use your terminal, it gives you the commands to run locally. Setup stops if a verified release is unavailable.
-
-After you approve the change, Claude creates a branch and opens a draft pull request without changing your checkout. Review and merge it, then repeat the check. Setup never launches a test.
-
-AccessLint upgrades HTTP to HTTPS before checking approval. The requested page and any redirect destination must use approved public HTTPS URLs with simple paths and no credentials, explicit ports, query strings or fragments.
-
-On a temporary Mac you can move the VoiceOver cursor, use the rotor, activate controls and navigate to other approved pages when available. Use a paired Mac for text entry. Temporary sessions last up to nine minutes from launch, including startup, and expire after five idle minutes once ready.
+Confirm the repository and public HTTPS page before each launch. Tests use the repository owner’s Actions minutes and may incur charges. Use a paired Mac for typing.
 
 ## Try these prompts
 

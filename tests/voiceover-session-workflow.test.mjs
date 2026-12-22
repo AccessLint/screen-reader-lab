@@ -13,8 +13,11 @@ const release = 'a'.repeat(40);
 const request = '2f3096e8-186b-4f86-b25a-0c3a883f5ced';
 
 test('the setup skill provides a pinned, dispatch-only caller for the shared request', () => {
-  const skill = readFileSync('plugins/screen-reader-lab/skills/setup/SKILL.md', 'utf8');
-  const template = skill.match(/```yaml\n([\s\S]+?)\n```/)[1];
+  const directory = 'plugins/screen-reader-lab/skills/setup';
+  const skill = readFileSync(`${directory}/SKILL.md`, 'utf8');
+  expect(skill).toContain('(references/workflow.md)');
+  const instructions = readFileSync(`${directory}/references/workflow.md`, 'utf8');
+  const template = instructions.match(/```yaml\n([\s\S]+?)\n```/)[1];
   const caller = Bun.YAML.parse(template.replaceAll('WORKFLOW_SHA', release));
   expect(caller.name).toBe(`Screen Reader Lab @ ${release}`);
   expect(caller.on).toEqual({ workflow_dispatch: shared.on.workflow_call });
