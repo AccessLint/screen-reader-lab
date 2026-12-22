@@ -21,6 +21,7 @@ const runner = {
   RUNNER_ARCH: 'ARM64',
   GITHUB_EVENT_NAME: 'workflow_dispatch',
   GITHUB_RUN_ATTEMPT: '1',
+  WORKFLOW_REPOSITORY: 'AccessLint/screen-reader-lab',
   JOB_STARTED_AT: '100',
 };
 
@@ -31,14 +32,7 @@ function fixture(...instructions) {
   const messages = [];
   const reports = [];
   const opened = [];
-  const helperCalls = [];
-  const options = {
-    async helper(args, signal) {
-      signal.throwIfAborted();
-      helperCalls.push(args);
-      return jpeg;
-    },
-  };
+  const previewCalls = [];
   const lease = {
     url: 'https://example.org/',
     expiresAt: Date.now() + 480_000,
@@ -57,6 +51,11 @@ function fixture(...instructions) {
     async window() {
       return { bundleId: 'com.apple.Safari', processId: 1, windowId: 2 };
     },
+    async preview(signal) {
+      signal.throwIfAborted();
+      previewCalls.push('capture');
+      return jpeg.toString('base64');
+    },
     async run(request) {
       calls.push(request);
       return {
@@ -74,6 +73,10 @@ function fixture(...instructions) {
   };
   const sdk = {
     appleEventsCommandSchema,
+    async authorizePreview({ prompt, signal }) {
+      signal.throwIfAborted();
+      previewCalls.push({ prompt, opened: opened.length });
+    },
     async openVoiceOver(page, options) {
       opened.push({ page, options });
       return session;
@@ -84,7 +87,6 @@ function fixture(...instructions) {
       sdk,
       resolve: async () => [{ address: '93.184.216.34' }],
       pause: async () => {},
-      ...options,
     });
   return {
     run,
@@ -97,8 +99,7 @@ function fixture(...instructions) {
     calls,
     messages,
     reports,
-    options,
-    helperCalls,
+    previewCalls,
   };
 }
 
@@ -147,7 +148,7 @@ test('opens isolated Safari and replays bounded receipts without repeating input
   assert.equal(options.lifetimeMs, 540_000);
   assert.deepEqual(f.calls, [{ id: 'first', command: read.command }]);
   assert.deepEqual(f.messages[0], ready);
-  assert.deepEqual(f.helperCalls, [['--check']]);
+  assert.deepEqual(f.previewCalls, [{ prompt: false, opened: 0 }]);
   assert.deepEqual(f.messages[1], f.messages[2]);
   const { receipt } = f.messages[1];
   assert.equal(receipt.speech, 'First heading');
@@ -166,7 +167,7 @@ test('captures only for a valid watch and never replays a frame with a receipt o
     { action: 'wait' },
   );
   await f.run();
-  assert.deepEqual(f.helperCalls, [['--check'], ['1', '2']]);
+  assert.deepEqual(f.previewCalls, [{ prompt: false, opened: 0 }, 'capture']);
   assert.deepEqual(
     f.messages.filter((m) => m.frame || m.watch),
     [{ ...ready, watch, frame: jpeg.toString('base64') }],
@@ -176,37 +177,16 @@ test('captures only for a valid watch and never replays a frame with a receipt o
   assert.deepEqual(f.reports, [finished]);
 });
 
-test('checks observer permission without prompting before opening Safari if the helper is unavailable', async () => {
-  for (const code of ['ENOENT', 2]) {
-    const f = fixture(watching);
-    f.options.helper = async () => {
-      throw Object.assign(new Error(), { code });
-    };
-    f.sdk.authorizePreview = async ({ prompt, signal }) => {
-      assert.equal(f.opened.length, 0);
-      assert.equal(prompt, false);
-      signal.throwIfAborted();
-    };
-    f.session.preview = async (signal) => {
-      signal.throwIfAborted();
-      return jpeg.toString('base64');
-    };
-    await f.run();
-    assert.deepEqual(f.messages, [ready, { ...ready, watch, frame: jpeg.toString('base64') }]);
-  }
-});
-
-test('keeps VoiceOver usable without advertising preview if no provider is available', async () => {
+test('keeps VoiceOver usable if preview permission or session support is missing', async () => {
   for (const granted of [true, false]) {
     const f = fixture(watching, read);
-    f.options.helper = async () => {
-      throw Object.assign(new Error(), { code: 2 });
-    };
-    f.sdk.authorizePreview = async () => {
-      if (!granted) {
+    if (granted) {
+      delete f.session.preview;
+    } else {
+      f.sdk.authorizePreview = async () => {
         throw new Error('Denied');
-      }
-    };
+      };
+    }
     await f.run();
     assert.ok(f.messages.every((m) => m.preview === false && !m.frame));
     assert.equal(f.messages[1].previewUnavailable, true);
@@ -215,17 +195,15 @@ test('keeps VoiceOver usable without advertising preview if no provider is avail
   }
 });
 
-test('drops a frame if Safari changes and never retries capture through another provider', async () => {
+test('drops an in-flight frame when the observer loses Safari focus', async () => {
   const f = fixture(watching);
-  let checks = 0;
-  f.session.window = async () => ({
-    bundleId: 'com.apple.Safari',
-    processId: 1,
-    windowId: ++checks === 3 ? 9 : 2,
-  });
-  await f.run();
-  assert.deepEqual(f.helperCalls, [['--check'], ['1', '2']]);
-  assert.deepEqual(f.messages[1], { ...ready, watch, previewUnavailable: true });
+  f.session.preview = async () => {
+    f.focus.abort();
+    return jpeg.toString('base64');
+  };
+  await assert.rejects(f.run());
+  assert.deepEqual(f.messages, [ready]);
+  assert.deepEqual(f.reports, [{ cleanup: closed, failed: true }]);
 });
 
 test('rejects oversized or malformed frames and lets the viewer retry a failed capture', async () => {
@@ -237,11 +215,10 @@ test('rejects oversized or malformed frames and lets the viewer retry a failed c
   ]) {
     const f = fixture(watching, read, watching);
     let captures = 0;
-    f.options.helper = async (args) => {
-      if (args[0] === '--check') return;
-      if (captures++) return jpeg;
+    f.session.preview = async () => {
+      if (captures++) return jpeg.toString('base64');
       if (!image) throw new Error('private capture details');
-      return image;
+      return image.toString('base64');
     };
     await f.run();
     assert.deepEqual(f.messages[1], { ...ready, watch, previewUnavailable: true });
@@ -254,10 +231,9 @@ test('rejects oversized or malformed frames and lets the viewer retry a failed c
 test('withdraws support when permission is revoked and continues taking commands', async () => {
   const f = fixture(watching, watching, read);
   let captures = 0;
-  f.options.helper = async (args) => {
-    if (args[0] === '--check') return;
+  f.session.preview = async () => {
     captures++;
-    throw Object.assign(new Error(), { code: 6 });
+    return null;
   };
   await f.run();
   assert.equal(captures, 1);
@@ -268,9 +244,9 @@ test('withdraws support when permission is revoked and continues taking commands
 
 test('does not send an in-flight frame after cancellation', async () => {
   const f = fixture(watching);
-  f.options.helper = async (args) => {
-    if (args[0] !== '--check') f.stop.abort();
-    return jpeg;
+  f.session.preview = async () => {
+    f.stop.abort();
+    return jpeg.toString('base64');
   };
   await assert.rejects(f.run());
   assert.deepEqual(f.messages, [ready]);
