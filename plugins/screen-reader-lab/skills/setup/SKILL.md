@@ -21,18 +21,22 @@ Check a requested page separately with `voiceover_workers_list` using only `url`
 
 ## Check a GitHub repository
 
-Confirm the AccessLint workspace and GitHub.com `OWNER/REPO`. Ask for missing details. Require at most 256 characters matching `^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$` and reject `.` or `..` as the repository. If the tool accepts `repository`, call `voiceover_workers_list({"repository":"OWNER/REPO"})` with the exact name and no URL. Repeat this check after the user returns from GitHub and after a merge.
+Confirm the AccessLint workspace and GitHub.com `OWNER/REPO`. Ask for missing details. Require at most 256 characters matching `^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$` and reject `.` or `..` as the repository.
 
-Only report **ready** when the exact repository appears in `cloud.repositories` in the intended workspace. Skip setup and stop there. A workspace-wide status can refer to another repository. For an unlisted repository, use the targeted `githubSetup.status` to give one next step.
+Check the tool’s input schema for `repository`. When supported, always call `voiceover_workers_list({"repository":"OWNER/REPO"})` without a URL, even if the workspace listing already showed that repository as ready. Repeat this exact check after the user returns from GitHub and after a merge. A workspace-wide status can refer to a different repository.
+
+Stop if access was removed or suspended, a previously confirmed connection is now missing, or the workspace changed. Ask the user to verify the workspace and access with the owner. Never recommend reconnecting or proceed to a workflow preview while access is in doubt.
+
+Only report **ready** when the exact repository appears in the latest `cloud.repositories` for the intended workspace. Skip setup and stop there. For an unlisted repository, use the targeted `githubSetup.status` to give one next step. Treat a missing status as `unknown`.
 
 | Status | Next step |
 | --- | --- |
 | `unknown` | Check OAuth and the selected workspace, which may be missing from the reply. For a personal repository, verify the connected GitHub identity. For an organization, verify the linked GitHub owner. |
-| `not_connected` | Offer **Connect Screen Reader Lab on GitHub** through the guide below, or **Check again** if the user recently connected or requested approval. |
+| `not_connected` | Stop if this repository was previously connected. If unclear, ask whether it was connected before. For a recent request or installation, offer **Check again**. Only offer **Connect Screen Reader Lab on GitHub** for a first connection. |
 | `workflow_pending` | Access is connected. Allow time for registration after a merge. Otherwise offer **Preview workflow**. |
 | `ready` without a matching listing | Stop and recheck the workspace and repository. |
 
-If the server lacks `githubSetup` or rejects the repository argument, use the workspace listing and share [AccessLint’s GitHub Actions guide](https://www.accesslint.com/help/test-with-voiceover/#github-actions) for an unlisted repository. Never infer that the app is missing from an absent `cloud` or `githubSetup` field. On lost access or a workspace mismatch, stop and check the connection.
+If an older connector omits `repository` from its schema or rejects it as unsupported, use a fresh `voiceover_workers_list({})` result. If the exact repository is unlisted, check for prior access before sharing [AccessLint’s GitHub Actions guide](https://www.accesslint.com/help/test-with-voiceover/#github-actions). Never infer that the app is absent from missing fields or use an earlier listing after a failed check.
 
 ### Connect on GitHub
 
