@@ -1,8 +1,7 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { openVoiceOver } from '@accesslint/voiceover';
-import { createGatewayLeases } from './gateway-leases.js';
+import { createGatewayLeases, type OpenSession } from './gateway-leases.js';
 import { checkGuestPermissions } from './permission-settings.js';
 import { runStdio } from './stdio.js';
 
@@ -54,13 +53,13 @@ export async function verifyObserver(
   }
 }
 
-export async function serveLocal(testUrl?: string) {
+export async function serveLocal(openSession: OpenSession, testUrl?: string) {
   const leases = createGatewayLeases(
     join(homedir(), 'Library/Application Support/AccessLint/ScreenReaderLab/desktop'),
     testUrl === undefined ? 'per-session' : new URL(testUrl),
     async (target, { signal }) => {
       try {
-        return await openVoiceOver(target, {
+        return await openSession(target, {
           signal,
           navigation: testUrl === undefined ? 'same-site' : 'exact-url',
         });

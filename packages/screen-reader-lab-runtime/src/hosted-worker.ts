@@ -4,6 +4,7 @@ import { createVoiceOverReservation, voiceOverPermissionSchema } from '@accessli
 import manifest from '../package.json' with { type: 'json' };
 import { PairingError } from './device-grant.js';
 import { checkRegistration, defaultFile, enroll, pairHosted } from './enrollment.js';
+import { guestSessions } from './gateway-leases.js';
 import { serve, TunnelDnsError, waitForTunnel } from './hosted-service.js';
 import { checkGuestPermissions } from './permission-settings.js';
 import { renewWorker, syncWorker } from './worker-sync.js';
@@ -136,7 +137,7 @@ void runWorker(parse, async (command) => {
     case 'serve':
       process.env.VOICEOVER_CLOUDFLARED = join(__dirname, '../bin/cloudflared');
 
-      return serve(defaultFile);
+      return serve(defaultFile, guestSessions());
     case 'wait':
       try {
         return await waitForTunnel(defaultFile);
