@@ -48,6 +48,13 @@ jobs:
         run: |
           unset ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_RUNTIME_TOKEN
           npm ci --workspaces=false --ignore-scripts --no-audit --no-fund --logs-max=0
+      - name: Build the Safari window preview helper
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          xcrun swiftc -parse-as-library packages/voiceover/native/VoiceOverDesktop.swift \
+            packages/voiceover/native/VoiceOverAppleEvents.swift packages/voiceover-session/window-preview.swift \
+            -o "$RUNNER_TEMP/window-preview"
       - name: Select VoiceOver Utility in Finder for the initial cursor check
         run: /usr/bin/open -R "/System/Applications/Utilities/VoiceOver Utility.app"
       - name: Set up Safari and VoiceOver
@@ -55,11 +62,12 @@ jobs:
         timeout-minutes: 2
         with:
           working-directory: packages/voiceover-session
-          preview: 'false'
+          preview: 'true'
       - name: Run the approved VoiceOver session
         working-directory: packages/voiceover-session
         env:
           REQUEST_ID: ${{ inputs.request_id }}
+          WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
         run: |
           if ! node session.mjs >/dev/null 2>&1; then
             echo "::error::VoiceOver session failed. Check the session status in AccessLint."

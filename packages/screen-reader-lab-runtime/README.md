@@ -80,7 +80,7 @@ Leave it open and ask your agent to test `http://127.0.0.1:3000/`. Press Ctrl-C 
 
 ## Use the hosted MCP
 
-Follow the [VoiceOver setup guide](https://www.accesslint.com/help/test-with-voiceover/) to approve websites and connect ChatGPT, Claude or Codex to `https://mcp.accesslint.com/mcp`. Pair your Mac for text entry and live preview. Eligible accounts can also run [text-only tests on a temporary Mac](../../plugins/screen-reader-lab/README.md#temporary-mac-on-github-actions) through a selected GitHub repository. Each launch requires confirmation and uses the repository owner's GitHub Actions minutes.
+Follow the [VoiceOver setup guide](https://www.accesslint.com/help/test-with-voiceover/) to approve websites and connect ChatGPT, Claude or Codex to `https://mcp.accesslint.com/mcp`. Pair your Mac for text entry. Eligible accounts can also run [tests on a temporary Mac](../../plugins/screen-reader-lab/README.md#temporary-mac-on-github-actions) through a selected GitHub repository. Each launch requires confirmation and uses the repository owner's GitHub Actions minutes.
 
 For service controls and diagnostics on a paired Mac, see [Manage the service](deploy/desktop/hosted-readme.md#manage-the-service).
 

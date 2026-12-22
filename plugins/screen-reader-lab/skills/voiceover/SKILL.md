@@ -20,7 +20,7 @@ Honor a requested Mac or route. For paired-only or cloud-only requests, stop if 
 - **Paired Mac.** Prefer this route. Use `url` alone for the workspace default or automatic selection. Add the returned string `workerId` only for a specifically requested Mac. Clarify duplicate names. If the requested Mac is missing or unavailable, report that and stop. Omit `target`, `repository` and `confirmed`.
 - **Temporary Mac.** Consider this route only when explicitly requested or when no paired Mac is available because it is absent, offline or busy. Require `cloud.approved: true` for this URL and an exact `owner/repo` from `cloud.repositories`. Ask which repository if ambiguous. If either is unavailable or the billing context conflicts, stop and explain. Pages and redirect destinations require approved public HTTPS URLs with simple paths and no credentials, explicit ports, query strings or fragments.
 
-Before each temporary Mac launch, name the repository and exact HTTPS destination. Explain that the job uses the repository owner’s GitHub Actions minutes and may incur charges. The standard workflow returns text without live preview or recording. Get explicit permission for **one launch**. Only then pass `url`, `target: "cloud"`, the exact `repository` and `confirmed: true`, omitting `workerId`. Never substitute another repository.
+Before each temporary Mac launch, name the repository and exact HTTPS destination. Explain that the job uses the repository owner’s GitHub Actions minutes and may incur charges. The standard workflow returns text and makes no recording. It shares images of the Safari test window through AccessLint only when the user chooses **Watch live**. Get explicit permission for **one launch**. Only then pass `url`, `target: "cloud"`, the exact `repository` and `confirmed: true`, omitting `workerId`. Never substitute another repository.
 
 Call `voiceover_session_open` **once** with the chosen arguments. Keep any returned ID with this URL. While `phase` is `opening`, poll `voiceover_session_status` with that ID. Respect rate limits. Wait for `ready` before sending commands. On failed or interrupted startup, report the reason and proceed to cleanup if you have an ID. Never retry a launch or fall back to another Mac, even after a timeout.
 
@@ -39,7 +39,7 @@ For specific tasks, use only commands offered by both the tool schema and the se
 
 ## Close and report
 
-On a paired Mac, leave preview controls to the user. Stopping preview alone leaves the session open. Temporary sessions last up to nine minutes from launch, including startup, and expire after five minutes without a new command once ready. Status checks do not extend the session.
+Leave preview controls to the user on both paired and temporary Macs. Stopping preview alone leaves the session open. Temporary sessions last up to nine minutes from launch, including startup, and expire after five minutes without a new command once ready. Status checks do not extend the session.
 
 - For a status-only request, leave the session untouched.
 - Close on request and on errors. After a successful test, close by default. If the user explicitly wants to keep testing, leave the healthy session open and give its ID and expiry when known.

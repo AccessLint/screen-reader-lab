@@ -39,7 +39,7 @@ The app requests Actions read/write and Metadata read. In a linked organization 
 
 AccessLint upgrades HTTP to HTTPS before checking approval. The requested page and any redirect destination must use approved public HTTPS URLs with simple paths and no credentials, explicit ports, query strings or fragments.
 
-Temporary Macs return text. You can move the VoiceOver cursor, use the rotor, activate controls and navigate to other approved pages when available. Use a paired Mac for text entry or live preview. Temporary sessions last up to nine minutes from launch, including startup, and expire after five idle minutes once ready.
+On a temporary Mac you can move the VoiceOver cursor, use the rotor, activate controls and navigate to other approved pages when available. Use a paired Mac for text entry. Temporary sessions last up to nine minutes from launch, including startup, and expire after five idle minutes once ready.
 
 ## Try these prompts
 
@@ -63,7 +63,8 @@ In Claude Code, `/screen-reader-lab:voiceover` followed by the URL runs a short 
 - **Workflow setup.** When you request a workflow PR, the setup skill contacts GitHub directly through your local GitHub CLI to check your account and repository and, with approval, submit the change. It also requests the runner revision from [AccessLint’s public endpoint](https://app.accesslint.com/api/v1/screen-reader-lab) without GitHub credentials.
 - **Temporary Mac.** AccessLint sends only a request ID as workflow input. After verifying the GitHub job’s identity, AccessLint gives the Mac the approved URL and exchanges commands and results with it. AccessLint encrypts the URL, commands and results and schedules the session record for deletion one hour after launch.
 - **GitHub visibility.** Anyone with read access to the repository can see job details and logs. Your repository and organization settings govern their retention. The standard workflow runs without checking out your project or using repository secrets. It suppresses test output in the job log, makes no recording and uploads no test artifacts.
-- **Paired Mac.** AccessLint sends commands through Cloudflare Tunnel. In supported clients, **Watch live** shares images of the test window and VoiceOver overlays. **Stop preview** ends screen sharing. AccessLint retains pairing records and typically removes routing records after 24–48 hours.
+- **Live preview.** When you choose **Watch live** on a paired or temporary Mac, AccessLint relays images of the Safari test window and VoiceOver overlays to your chat. **Stop preview** ends sharing.
+- **Paired Mac.** AccessLint sends commands through Cloudflare Tunnel. AccessLint retains pairing records and typically removes routing records after 24–48 hours.
 - **Website traffic.** Safari contacts the website directly and can load redirects and other resources before AccessLint checks the landing page. Activating a control can submit a form. On a paired Mac, the site may receive sample text as you type.
 - **Chat history.** Claude receives available Mac and repository names, session status, page addresses, cursor text and announcements. These can include personal information. Use synthetic data and keep private information, credentials and pairing codes out of chat, URLs and forms. Closing a session leaves the account connection and chat history in place.
 
