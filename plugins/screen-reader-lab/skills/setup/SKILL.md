@@ -53,7 +53,7 @@ jobs:
       request_id: ${{ inputs.request_id }}
 ```
 
-Explain that the workflow accepts only a request ID. AccessLint verifies the GitHub job through OIDC before sending the approved URL to the Mac. The workflow needs no repository secrets. People with access to the run can see job details and logs. The standard workflow returns text without live preview or recording.
+Explain that the workflow accepts only a request ID. AccessLint verifies the GitHub job through OIDC before sending the approved URL to the Mac. The workflow needs no repository secrets. People with access to the run can see job details and logs. The standard workflow returns text and makes no recording. It shares images of the Safari test window through AccessLint only when the user chooses **Watch live**.
 
 Existing CI may run on push or PR. Each later launch requires separate confirmation and uses the repository owner's macOS Actions minutes, which may incur charges. Wait for explicit approval of this draft PR before any write.
 

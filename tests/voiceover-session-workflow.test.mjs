@@ -63,7 +63,7 @@ test('invalid UUIDs and missing reusable workflow identity fail before checkout'
   expect(check({ WORKFLOW_SHA: 'main' })).toBe(1);
 });
 
-test('the runner only checks out its own revision and uses its locked SDK without preview', () => {
+test('the runner uses its own revision, locked SDK and Safari preview by default', () => {
   const actions = job.steps.filter((step) => step.uses);
   expect(actions.map((step) => step.uses)).toEqual([
     expect.stringMatching(/^actions\/checkout@[0-9a-f]{40}$/),
@@ -78,7 +78,10 @@ test('the runner only checks out its own revision and uses its locked SDK withou
   expect(actions[1].with['package-manager-cache']).toBe(false);
   expect(install['working-directory']).toBe(worker);
   expect(install.run).toContain('npm ci --workspaces=false --ignore-scripts');
-  expect(setup.with).toEqual({ 'working-directory': worker, preview: 'false' });
+  const helper = job.steps.find((step) => step.run?.includes('window-preview.swift'));
+  expect(helper.run).toContain('-o "$RUNNER_TEMP/window-preview"');
+  expect(job.steps.indexOf(helper)).toBeLessThan(job.steps.indexOf(setup));
+  expect(setup.with).toEqual({ 'working-directory': worker, preview: 'true' });
   expect(job.steps.indexOf(install)).toBeLessThan(job.steps.indexOf(setup));
   expect(job.steps.indexOf(setup)).toBeLessThan(job.steps.indexOf(run));
 });
@@ -88,7 +91,10 @@ test('the worker keeps the job cleanup budget and hides page output even on fail
   expect(job.steps[0].run).toContain('JOB_STARTED_AT=');
   expect(run['timeout-minutes']).toBeUndefined();
   expect(run['working-directory']).toBe(worker);
-  expect(run.env).toEqual({ REQUEST_ID: '${{ inputs.request_id }}' });
+  expect(run.env).toEqual({
+    REQUEST_ID: '${{ inputs.request_id }}',
+    WORKFLOW_REPOSITORY: '${{ job.workflow_repository }}',
+  });
   const command = 'node() { echo sensitive; echo sensitive >&2; return 1; }\n' + run.run;
   const failure = spawnSync('bash', ['-eo', 'pipefail', '-c', command], { encoding: 'utf8' });
   expect(failure.status).toBe(1);
@@ -106,7 +112,7 @@ test('the smoke test exercises the same runner, Finder focus and locked SDK with
   expect(smoke.permissions).toEqual({ contents: 'read' });
   expect(smoke.on.workflow_dispatch.inputs.runner.default).toBe(job['runs-on']);
   expect(smoke.jobs.safari.defaults.run['working-directory']).toBe(worker);
-  expect(job.steps.find((step) => step.uses === './').with.preview).toBe('false');
+  expect(String(smoke.on.workflow_dispatch.inputs.preview.default)).toBe(setup.with.preview);
   expect(job.steps[job.steps.indexOf(setup) - 1].run).toBe(focus.run);
   expect(install.run).toContain(steps.find((step) => step.id === 'sdk').run);
   const lock = JSON.parse(readFileSync(worker + '/package-lock.json', 'utf8'));

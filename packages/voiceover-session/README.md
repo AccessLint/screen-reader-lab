@@ -6,7 +6,13 @@ The worker accepts an opaque request UUID from the workflow. AccessLint verifies
 
 Keep test data public. The worker checks that every resolved address is public and uses Safari in an isolated automation window. AccessLint checks navigation requests and landing pages. Safari can contact redirect targets and subresources before a landing page check completes.
 
-Commands support reading, moving, using the rotor, activating and navigating. AccessLint receives bounded VoiceOver text and the final URL of an approved navigation. The worker sends no images, recordings or transcripts to GitHub. Sessions end after five idle minutes or nine total minutes, including startup. The worker reserves time to close Safari and confirm cleanup before the ten-minute job timeout. Check the session status in AccessLint if the run fails. Start a new session only after confirming the previous one has ended.
+Commands support reading, moving, using the rotor, activating and navigating. AccessLint receives bounded VoiceOver text and the final URL of an approved navigation. The worker uploads no recordings or test artifacts to GitHub. Sessions end after five idle minutes or nine total minutes, including startup. The worker reserves time to close Safari and confirm cleanup before the ten-minute job timeout. Check the session status in AccessLint if the run fails. Start a new session only after confirming the previous one has ended.
+
+## Live preview
+
+Setup enables preview by default. Before opening Safari, the worker checks the window helper’s permissions without capturing an image. If the helper is missing or lacks access, the worker checks the signed observer without prompting. Each poll reports whether preview is available.
+
+Only **Watch live** requests images. The worker sends a JPEG of the verified Safari window and VoiceOver overlays to AccessLint for each active watch request. **Stop preview** ends sharing. Watching leaves the session deadline unchanged.
 
 ## Development
 

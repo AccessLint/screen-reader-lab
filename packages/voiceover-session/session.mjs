@@ -1,22 +1,11 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { claimSession } from './api.mjs';
+import { captureFrame, preparePreview, validSafariWindow } from './preview.mjs';
 import { approvedPage, pageApproval } from './target.mjs';
 
 const interrupted = { outcome: 'interrupted', dispatch: 'unknown' };
 const notLaunched = { status: 'verified', browser: 'not-launched', voiceover: 'unchanged' };
 const lifetimeMs = 540_000;
-
-function validSafariWindow({ bundleId, processId, windowId }) {
-  return (
-    bundleId === 'com.apple.Safari' &&
-    Number.isInteger(processId) &&
-    processId > 0 &&
-    processId <= 0x7fffffff &&
-    Number.isInteger(windowId) &&
-    windowId > 0 &&
-    windowId <= 0xffffffff
-  );
-}
 
 function boundedText(value) {
   if (typeof value !== 'string') {
@@ -90,16 +79,17 @@ async function execute(session, commandId, command, approval, signal) {
   return commandReceipt(reply, command, approval.hrefFor(commandId));
 }
 
-async function serve(lease, session, schema, approval, signal, pollSignal, pause) {
+async function serve(lease, session, schema, approval, { signal, pollSignal, pause, capture }) {
   const receipts = new Map();
   const navigate = session.capabilities.includes('navigate');
+  let preview = Boolean(capture);
   let message = { ready: true };
   for (;;) {
     pollSignal.throwIfAborted();
     if (session.signal.aborted && !message.receipt) {
       throw new Error('Safari session ended.');
     }
-    const next = await lease.poll({ ...message, navigate }, pollSignal);
+    const next = await lease.poll({ ...message, navigate, preview }, pollSignal);
     pollSignal.throwIfAborted();
     if (message.receipt?.outcome === 'interrupted') {
       throw new Error('VoiceOver interrupted.');
@@ -109,12 +99,29 @@ async function serve(lease, session, schema, approval, signal, pollSignal, pause
       return;
     }
     if (next.action === 'wait') {
+      const started = performance.now();
       message = { ready: true };
       if (typeof next.watch === 'string' && /^[a-f0-9]{32}$/.test(next.watch)) {
+        const { frame, lostAccess } = preview
+          ? await captureFrame(capture, signal, session.signal)
+          : {};
+        if (lostAccess) {
+          preview = false;
+        }
         message.watch = next.watch;
-        message.previewUnavailable = true;
+        if (frame) {
+          message.frame = frame;
+        } else {
+          message.previewUnavailable = true;
+        }
       }
-      await pause(1000, undefined, { signal: pollSignal });
+      const remaining = 1000 - (performance.now() - started);
+      if (remaining > 0) {
+        await pause(remaining, undefined, { signal: pollSignal });
+      }
+      if (signal.aborted) {
+        message = { ready: true };
+      }
       continue;
     }
 
@@ -172,7 +179,7 @@ function cleanupReceipt(value, opened) {
   return { status: verified ? 'verified' : 'unverified', browser, voiceover };
 }
 
-export async function runSession(lease, stop, { sdk, resolve, pause = delay } = {}) {
+export async function runSession(lease, stop, { sdk, resolve, pause = delay, helper } = {}) {
   let session;
   let cleanup = notLaunched;
   let failed = true;
@@ -188,6 +195,7 @@ export async function runSession(lease, stop, { sdk, resolve, pause = delay } = 
     sdk ??= await import('@accesslint/voiceover');
     const url = await approvedPage(lease.url, resolve);
     const approval = pageApproval(lease, resolve, url);
+    const bindPreview = await preparePreview(sdk, startup, helper);
     startup.throwIfAborted();
     cleanup = undefined;
     session = await sdk.openVoiceOver(url, {
@@ -203,7 +211,12 @@ export async function runSession(lease, stop, { sdk, resolve, pause = delay } = 
     ) {
       throw new Error('Unexpected VoiceOver target.');
     }
-    await serve(lease, session, sdk.appleEventsCommandSchema, approval, signal, pollSignal, pause);
+    await serve(lease, session, sdk.appleEventsCommandSchema, approval, {
+      signal,
+      pollSignal,
+      pause,
+      capture: bindPreview?.(session),
+    });
     failed = false;
   } catch (error) {
     cleanup ??= error?.cleanup;

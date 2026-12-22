@@ -10,6 +10,10 @@ const finished = { cleanup: closed, failed: false };
 const notLaunched = { cleanup: { ...closed, browser: 'not-launched' }, failed: true };
 const read = { action: 'command', commandId: 'first', command: { kind: 'read' } };
 const close = { action: 'close' };
+const watch = 'a'.repeat(32);
+const watching = { action: 'wait', watch };
+const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0xff, 0xd9]);
+const ready = { ready: true, navigate: true, preview: true };
 const runner = {
   GITHUB_ACTIONS: 'true',
   RUNNER_ENVIRONMENT: 'github-hosted',
@@ -27,6 +31,14 @@ function fixture(...instructions) {
   const messages = [];
   const reports = [];
   const opened = [];
+  const helperCalls = [];
+  const options = {
+    async helper(args, signal) {
+      signal.throwIfAborted();
+      helperCalls.push(args);
+      return jpeg;
+    },
+  };
   const lease = {
     url: 'https://example.org/',
     expiresAt: Date.now() + 480_000,
@@ -72,8 +84,22 @@ function fixture(...instructions) {
       sdk,
       resolve: async () => [{ address: '93.184.216.34' }],
       pause: async () => {},
+      ...options,
     });
-  return { run, sdk, opened, stop, focus, session, lease, calls, messages, reports };
+  return {
+    run,
+    sdk,
+    opened,
+    stop,
+    focus,
+    session,
+    lease,
+    calls,
+    messages,
+    reports,
+    options,
+    helperCalls,
+  };
 }
 
 test('reserves cleanup time and accepts only first-attempt hosted Apple silicon jobs', () => {
@@ -120,7 +146,8 @@ test('opens isolated Safari and replays bounded receipts without repeating input
   assert.equal(options.idleMs, 330_000);
   assert.equal(options.lifetimeMs, 540_000);
   assert.deepEqual(f.calls, [{ id: 'first', command: read.command }]);
-  assert.deepEqual(f.messages[0], { ready: true, navigate: true });
+  assert.deepEqual(f.messages[0], ready);
+  assert.deepEqual(f.helperCalls, [['--check']]);
   assert.deepEqual(f.messages[1], f.messages[2]);
   const { receipt } = f.messages[1];
   assert.equal(receipt.speech, 'First heading');
@@ -129,11 +156,125 @@ test('opens isolated Safari and replays bounded receipts without repeating input
   assert.deepEqual(f.reports, [finished]);
 });
 
-test('reports preview as unavailable and sends no image', async () => {
-  const watch = 'a'.repeat(32);
-  const f = fixture({ action: 'wait', watch });
+test('captures only for a valid watch and never replays a frame with a receipt or after stop', async () => {
+  const f = fixture(
+    { action: 'wait' },
+    { action: 'wait', watch: watch + 'x' },
+    watching,
+    read,
+    read,
+    { action: 'wait' },
+  );
   await f.run();
-  assert.deepEqual(f.messages[1], { ready: true, navigate: true, watch, previewUnavailable: true });
+  assert.deepEqual(f.helperCalls, [['--check'], ['1', '2']]);
+  assert.deepEqual(
+    f.messages.filter((m) => m.frame || m.watch),
+    [{ ...ready, watch, frame: jpeg.toString('base64') }],
+  );
+  assert.deepEqual(f.messages.at(-1), ready);
+  assert.equal(f.calls.length, 1);
+  assert.deepEqual(f.reports, [finished]);
+});
+
+test('checks observer permission without prompting before opening Safari if the helper is unavailable', async () => {
+  for (const code of ['ENOENT', 2]) {
+    const f = fixture(watching);
+    f.options.helper = async () => {
+      throw Object.assign(new Error(), { code });
+    };
+    f.sdk.authorizePreview = async ({ prompt, signal }) => {
+      assert.equal(f.opened.length, 0);
+      assert.equal(prompt, false);
+      signal.throwIfAborted();
+    };
+    f.session.preview = async (signal) => {
+      signal.throwIfAborted();
+      return jpeg.toString('base64');
+    };
+    await f.run();
+    assert.deepEqual(f.messages, [ready, { ...ready, watch, frame: jpeg.toString('base64') }]);
+  }
+});
+
+test('keeps VoiceOver usable without advertising preview if no provider is available', async () => {
+  for (const granted of [true, false]) {
+    const f = fixture(watching, read);
+    f.options.helper = async () => {
+      throw Object.assign(new Error(), { code: 2 });
+    };
+    f.sdk.authorizePreview = async () => {
+      if (!granted) {
+        throw new Error('Denied');
+      }
+    };
+    await f.run();
+    assert.ok(f.messages.every((m) => m.preview === false && !m.frame));
+    assert.equal(f.messages[1].previewUnavailable, true);
+    assert.equal(f.calls.length, 1);
+    assert.deepEqual(f.reports, [finished]);
+  }
+});
+
+test('drops a frame if Safari changes and never retries capture through another provider', async () => {
+  const f = fixture(watching);
+  let checks = 0;
+  f.session.window = async () => ({
+    bundleId: 'com.apple.Safari',
+    processId: 1,
+    windowId: ++checks === 3 ? 9 : 2,
+  });
+  await f.run();
+  assert.deepEqual(f.helperCalls, [['--check'], ['1', '2']]);
+  assert.deepEqual(f.messages[1], { ...ready, watch, previewUnavailable: true });
+});
+
+test('rejects oversized or malformed frames and lets the viewer retry a failed capture', async () => {
+  for (const image of [
+    Buffer.alloc(0),
+    jpeg.subarray(0, 4),
+    Buffer.concat([jpeg, Buffer.alloc(300_000), jpeg]),
+    undefined,
+  ]) {
+    const f = fixture(watching, read, watching);
+    let captures = 0;
+    f.options.helper = async (args) => {
+      if (args[0] === '--check') return;
+      if (captures++) return jpeg;
+      if (!image) throw new Error('private capture details');
+      return image;
+    };
+    await f.run();
+    assert.deepEqual(f.messages[1], { ...ready, watch, previewUnavailable: true });
+    assert.equal(f.messages[2].receipt.outcome, 'completed');
+    assert.equal(f.messages[3].frame, jpeg.toString('base64'));
+    assert.deepEqual(f.reports, [finished]);
+  }
+});
+
+test('withdraws support when permission is revoked and continues taking commands', async () => {
+  const f = fixture(watching, watching, read);
+  let captures = 0;
+  f.options.helper = async (args) => {
+    if (args[0] === '--check') return;
+    captures++;
+    throw Object.assign(new Error(), { code: 6 });
+  };
+  await f.run();
+  assert.equal(captures, 1);
+  assert.ok(f.messages.slice(1).every((m) => m.preview === false && !m.frame));
+  assert.equal(f.calls.length, 1);
+  assert.deepEqual(f.reports, [finished]);
+});
+
+test('does not send an in-flight frame after cancellation', async () => {
+  const f = fixture(watching);
+  f.options.helper = async (args) => {
+    if (args[0] !== '--check') f.stop.abort();
+    return jpeg;
+  };
+  await assert.rejects(f.run());
+  assert.deepEqual(f.messages, [ready]);
+  assert.deepEqual(f.reports, [{ cleanup: closed, failed: true }]);
 });
 
 test('blocks conflicting IDs, unsupported actions and oversized IDs', async () => {
