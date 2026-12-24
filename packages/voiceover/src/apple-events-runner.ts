@@ -690,19 +690,19 @@ export function createAppleEventsRunner(
       }
     },
     async preview(
-      page: Pick<ReturnType<typeof createSafariTarget>, 'verify'>,
+      page: Pick<ReturnType<typeof createSafariTarget>, 'verifyPreview'>,
       signal: AbortSignal,
     ) {
       if (target?.kind !== 'safari' || !window) {
         throw new FocusLost('The foreground Safari window changed.');
       }
-      await page.verify(signal);
+      await page.verifyPreview(signal);
       signal.throwIfAborted();
       const frame = await invoke(
         ['preview', ...targetArguments(window), ...(rotor ? [String(rotor.id)] : [])],
         signal,
       );
-      await page.verify(signal);
+      await page.verifyPreview(signal);
       signal.throwIfAborted();
 
       return frame ? z.string().startsWith('/9j/').parse(frame) : null;

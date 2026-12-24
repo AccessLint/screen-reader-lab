@@ -46,7 +46,7 @@ export function readEnrollment(path: string) {
 }
 
 type Enrollment = z.infer<typeof enrollment>;
-type EnrollmentOptions = { railsUrl?: string; renew?: boolean; hosted?: boolean };
+type EnrollmentOptions = { railsUrl?: string; renew?: boolean; hosted?: boolean; guest?: boolean };
 type PairingOutput = (
   line: `code ${string} ${number}` | 'approved' | 'ready' | 'failed' | PairingError['reason'],
 ) => void;
@@ -202,13 +202,17 @@ export async function checkRegistration(path: string) {
 
 async function registerMac(
   path: string,
-  { railsUrl, renew, hosted }: EnrollmentOptions,
+  { railsUrl, renew, hosted, guest }: EnrollmentOptions,
   report?: PairingOutput,
 ) {
-  const command = hosted ? './scripts/screen-reader-lab hosted connect' : 'voiceover-worker enroll';
+  const command = guest
+    ? 'screen-reader-lab connect'
+    : hosted
+      ? './scripts/screen-reader-lab hosted connect'
+      : 'voiceover-worker enroll';
   const file = path === defaultFile ? '' : ' --enrollment PATH with the same enrollment path';
   const renewal = `Disconnect this Mac in AccessLint first, then run ${command} --renew${file}.`;
-  let { saved, link } = startEnrollment(path, railsUrl);
+  let { saved, link } = startEnrollment(path, guest ? accessLintOrigin : railsUrl);
   let reply = await checkIn(saved, {}, AbortSignal.timeout(10_000));
   if (!report && reply.status === 401 && (renew || !saved.registered) && !process.stderr.isTTY) {
     throw new Error(`Run ${command} in an interactive terminal to see the verification code.`);

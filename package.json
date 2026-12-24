@@ -7,6 +7,8 @@
     "build:runtime": "bun run --filter @accesslint/voiceover build && bun run --filter @accesslint/screen-reader-lab-runtime build",
     "package:desktop": "node packages/screen-reader-lab-runtime/scripts/build-desktop.ts package:desktop",
     "release:desktop": "node packages/screen-reader-lab-runtime/scripts/build-desktop.ts release:desktop",
+    "package:guest": "node packages/screen-reader-lab-runtime/scripts/build-guest.ts package:guest",
+    "release:guest": "node packages/screen-reader-lab-runtime/scripts/build-guest.ts release:guest",
     "lint": "bun run lint:ts && bun run lint:swift",
     "lint:ts": "biome check --diagnostic-level=warn --error-on-warnings .",
     "lint:swift": "xcrun swift-format lint --strict --recursive packages/voiceover/native",

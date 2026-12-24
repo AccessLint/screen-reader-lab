@@ -54,6 +54,7 @@ function desktop(bundleId = applicationId) {
     onVerify: (_signal?: AbortSignal) => {},
     onSample: async (_signal?: AbortSignal) => {},
     onMove: () => {},
+    onPreview: () => {},
   };
   const create = spyOn(safari, 'createSafariTarget').mockImplementation(
     (start, journal, policy, isolated) => {
@@ -132,6 +133,7 @@ function desktop(bundleId = applicationId) {
           return isolated ? null : marker;
         },
         verify,
+        verifyPreview: page.verifyPreview,
         get href() {
           return page.href;
         },
@@ -158,6 +160,8 @@ function desktop(bundleId = applicationId) {
         case 'window-isolated':
           return JSON.stringify({ ...state.window, windowId: state.windowId });
         case 'preview':
+          state.onPreview();
+
           return '/9j/test';
         case 'sample':
           await state.onSample(signal);
@@ -457,6 +461,76 @@ test('navigate enforces the approved domains before loading and on redirects', a
     expect(calls.filter(([command]) => command === 'sample')).toHaveLength(1);
     expect(session.url).toBe(approved);
     expect(await session.currentSpeech()).toBe(state.cursor);
+  } finally {
+    await session.close();
+  }
+});
+
+test('preview withholds a changed page and leaves navigation recovery to commands', async () => {
+  const { state, calls } = desktop('com.apple.Safari');
+  const session = await openVoiceOver(url, { isolated: true, navigation: 'same-site' });
+  try {
+    const outside = 'https://example.org/';
+    state.onPreview = () => {
+      state.url = outside;
+    };
+    const preview = () => session.preview?.(session.signal);
+    await expect(preview()).rejects.toThrow('left the verified test page');
+    await expect(preview()).rejects.toThrow('left the verified test page');
+    expect(state.url).toBe(outside);
+    expect(session.url).toBe(url);
+    expect(state.loads).toEqual([]);
+    expect(calls.filter((args) => args.includes('preview'))).toHaveLength(1);
+    expect(await session.run({ id: 'read', command: { kind: 'read' } })).toMatchObject({
+      outcome: 'blocked',
+      dispatch: 'not-sent',
+    });
+    expect(state.url).toBe(url);
+    expect(await session.currentSpeech()).toBe(state.cursor);
+  } finally {
+    await session.close();
+  }
+});
+
+test('preview requires the verified document and preserves pending navigation blocks', async () => {
+  const { state, calls } = desktop('com.apple.Safari');
+  const session = await openVoiceOver(url, { isolated: true, navigation: 'same-site' });
+  try {
+    const preview = () => session.preview?.(session.signal);
+    state.url = url + 'next';
+    await expect(preview()).rejects.toThrow('left the verified test page');
+    expect(session.url).toBe(url);
+    state.url = url;
+    state.focused = false;
+    await expect(preview()).rejects.toThrow('for preview');
+    state.focused = true;
+    state.pageWindow = { addEventListener() {} };
+    await expect(preview()).rejects.toThrow('for preview');
+    expect(Reflect.has(state.pageWindow, marker)).toBe(false);
+    expect(await session.currentSpeech()).toBe(state.cursor);
+    const guard = Reflect.get(state.pageWindow, marker);
+    guard.blocked = true;
+    await expect(preview()).rejects.toThrow('for preview');
+    expect(guard.blocked).toBe(true);
+    expect(calls.some((args) => args.includes('preview'))).toBe(false);
+    expect(await session.run({ id: 'read', command: { kind: 'read' } })).toMatchObject({
+      outcome: 'blocked',
+    });
+    expect(await preview()).toBe('/9j/test');
+  } finally {
+    await session.close();
+  }
+});
+
+test('preview leaves a changed title alone on a shared Safari desktop', async () => {
+  const { state, calls } = desktop('com.apple.Safari');
+  const session = await openVoiceOver(url, { navigation: { domains: ['example.com'] } });
+  try {
+    state.window.windowTitle = 'Updated';
+    await expect(session.preview?.(session.signal)).rejects.toThrow('for preview');
+    expect(state.window.windowTitle).toBe('Updated');
+    expect(state.titleChanges).toEqual([marker]);
+    expect(calls.some((args) => args.includes('preview'))).toBe(false);
   } finally {
     await session.close();
   }

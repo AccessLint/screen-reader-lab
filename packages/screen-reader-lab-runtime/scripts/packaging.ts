@@ -97,7 +97,7 @@ export function verifyObserver(path: string, release: boolean) {
 }
 
 export async function checkArchive(
-  name: 'desktop' | 'hosted',
+  name: 'hosted' | 'guest',
   args: string[],
   check: (archive: string) => void | Promise<void>,
 ) {

@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+
+fail() {
+  echo "$*" >&2
+  exit 1
+}
+
+case "${1:-}" in
+  connect|verify|authorize|doctor|stdio)
+    cd "$HOME/Library/Application Support/AccessLint/ScreenReaderLab"
+    source ./start-voiceover.sh
+    start_voiceover >&2
+    ;;
+  version) cd "$HOME/Library/Application Support/AccessLint/ScreenReaderLab" ;;
+  *)
+    echo 'Usage: screen-reader-lab {verify|authorize|stdio|connect [--renew]|doctor|version}'
+    if [[ ${1:-} = --help || ${1:-} = -h ]]; then exit 0; fi
+    exit 2
+    ;;
+esac
+exec ./guest/voiceover-worker "$@"

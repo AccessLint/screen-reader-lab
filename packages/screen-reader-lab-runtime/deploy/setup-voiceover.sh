@@ -15,6 +15,12 @@ case "${1:-}" in
     profile=$3
     package="$HOME/Library/Application Support/AccessLint/ScreenReaderLab/workers/$2/guest"
     ;;
+  prepare-template)
+    [[ $# = 1 ]] || exit 1
+    account=admin
+    profile=preview
+    package="$HOME/Library/Application Support/AccessLint/ScreenReaderLab/guest"
+    ;;
   prepare-runner)
     [[ ${GITHUB_ACTIONS:-} = true && ${RUNNER_ENVIRONMENT:-} = github-hosted &&
        ${RUNNER_OS:-} = macOS && ${RUNNER_ARCH:-} = ARM64 ]] ||
@@ -129,7 +135,7 @@ ON CONFLICT (service, client, client_type, indirect_object_identifier) DO NOTHIN
 COMMIT;
 SQL
 
-if [[ "$1" = prepare-guest ]]; then exit 0; fi
+if [[ "$1" != prepare-runner ]]; then exit 0; fi
 /usr/bin/sudo -n /usr/bin/safaridriver --enable || fail 'Could not enable Safari WebDriver.'
 start_voiceover
 

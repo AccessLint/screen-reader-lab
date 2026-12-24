@@ -3,11 +3,8 @@ set -euo pipefail
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 
-if [[ -f "$root/host/local.sh" ]]; then
-  mode=local
-elif [[ -f "$root/host/hosted.sh" ]]; then
-  mode=hosted
-else
+mode=hosted
+if [[ ! -f "$root/host/hosted.sh" ]]; then
   echo 'Missing Screen Reader Lab runtime. Reinstall Screen Reader Lab.' >&2
   exit 1
 fi
@@ -21,4 +18,4 @@ case "${1:-}" in
     exit 2
     ;;
 esac
-source "$root/host/$mode.sh"
+source "$root/host/hosted.sh"

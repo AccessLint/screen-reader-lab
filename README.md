@@ -4,8 +4,14 @@ Check what macOS VoiceOver announces as you navigate headings, follow links and 
 
 ## Test with an assistant
 
-- [Run locally with Codex or Claude Code](packages/screen-reader-lab-runtime/README.md#install-the-plugin). The plugin creates a virtual machine on your Apple silicon Mac running macOS 26 or later.
+- [Run locally with Codex or Claude Code](#local-setup) in a virtual machine on your Mac. You can test public websites and development servers without an AccessLint account.
 - [Connect ChatGPT, Claude or Codex to AccessLint](packages/screen-reader-lab-runtime/README.md#use-the-hosted-mcp) to test approved pages on a paired Mac or a [temporary Mac](#use-a-temporary-mac-with-screen-reader-lab).
+
+### Local setup
+
+On an Apple silicon Mac running macOS 26 or later, [install Tart](https://tart.run/quick-start/) and [the local plugin](packages/screen-reader-lab-runtime/README.md#install-the-plugin). You can start without a VM. Follow [local setup](https://github.com/AccessLint/skills/tree/main/plugins/screen-reader-lab#local-setup) and approve VoiceOver access inside the VM. Only **Watch live** requests Screen Recording.
+
+### Connect to AccessLint
 
 In Claude Code, install the [hosted plugin](plugins/screen-reader-lab/README.md), then sign in to AccessLint through `/mcp`.
 

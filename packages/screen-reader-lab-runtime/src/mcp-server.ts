@@ -3,6 +3,7 @@ import { type CallToolResult, McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod/v4';
 import manifest from '../package.json' with { type: 'json' };
 import type { createGatewayLeases } from './gateway-leases.js';
+import type { PreviewControl } from './session-view.js';
 
 export const viewUri = 'ui://voiceover/session-v2.html';
 const sessionId = z.uuid();
@@ -23,19 +24,21 @@ export function createVoiceOverServer(
   leases: ReturnType<typeof createGatewayLeases>,
   principal: string,
   open: (url: string, signal: AbortSignal) => Promise<Record<string, unknown>>,
+  widget?: () => string,
 ) {
   return createSessionServer({
+    widget,
     open: async ({ url }, signal) => result(await open(url, signal)),
     command: async (args, signal) => result(await leases.command(principal, args, signal)),
     status: ({ sessionId }) => result(leases.status(principal, sessionId)),
     close: ({ sessionId }) => result(leases.close(principal, sessionId)),
-    view: async ({ sessionId }, signal) => ({
+    view: ({ sessionId }) => ({
       content: [],
-      _meta: await leases.view(principal, sessionId, signal),
+      _meta: leases.view(principal, sessionId),
     }),
-    preview: async ({ sessionId, enabled }, signal) => ({
+    preview: async ({ sessionId, ...control }, signal) => ({
       content: [],
-      _meta: await leases.view(principal, sessionId, signal, enabled),
+      _meta: await leases.preview(principal, sessionId, control, signal),
     }),
   });
 }
@@ -50,8 +53,8 @@ export function createSessionServer(handlers: {
   command: Handler<z.infer<typeof commandInput>>;
   status: Handler<{ sessionId: string }>;
   close: Handler<{ sessionId: string }>;
-  view: Handler<{ sessionId: string }>;
-  preview: Handler<{ sessionId: string; enabled: boolean }>;
+  view: (input: { sessionId: string }) => CallToolResult;
+  preview: Handler<{ sessionId: string } & PreviewControl>;
   widget?: () => string;
 }) {
   const server = new McpServer({
@@ -102,18 +105,20 @@ export function createSessionServer(handlers: {
   server.registerTool(
     'voiceover_session_view',
     {
-      description: 'Refresh the session widget without moving VoiceOver or extending the session.',
+      description: 'Read the latest session snapshot, including any cached preview frame.',
       inputSchema: z.strictObject({ sessionId }),
       annotations: { readOnlyHint: true, openWorldHint: false, destructiveHint: false },
       _meta: appOnly,
     },
-    (args, { mcpReq: { signal } }) => handlers.view(args, signal),
+    (args) => handlers.view(args),
   );
   server.registerTool(
     'voiceover_session_preview',
     {
-      description: 'Start or stop the live Safari preview in this session widget.',
-      inputSchema: z.strictObject({ sessionId, enabled: z.boolean() }),
+      description: 'Start, renew or stop the live Safari preview in this session widget.',
+      inputSchema: z
+        .strictObject({ sessionId, enabled: z.boolean(), renew: z.literal(true).optional() })
+        .refine(({ enabled, renew }) => enabled || !renew),
       annotations: { readOnlyHint: false, openWorldHint: false, destructiveHint: false },
       _meta: appOnly,
     },

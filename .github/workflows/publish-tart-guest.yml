@@ -1,0 +1,53 @@
+name: Publish Screen Reader Lab guest tools for Tart
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    if: github.repository == 'AccessLint/screen-reader-lab' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/screen-reader-lab-runtime.yml
+    with:
+      release: true
+    secrets:
+      VOICEOVER_CERTIFICATE_BASE64: ${{ secrets.VOICEOVER_CERTIFICATE_BASE64 }}
+      VOICEOVER_CERTIFICATE_PASSWORD: ${{ secrets.VOICEOVER_CERTIFICATE_PASSWORD }}
+      VOICEOVER_NOTARY_KEY_BASE64: ${{ secrets.VOICEOVER_NOTARY_KEY_BASE64 }}
+      VOICEOVER_NOTARY_KEY_ID: ${{ secrets.VOICEOVER_NOTARY_KEY_ID }}
+      VOICEOVER_NOTARY_ISSUER: ${{ secrets.VOICEOVER_NOTARY_ISSUER }}
+
+  publish:
+    needs: runtime
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: screen-reader-lab-guest-darwin-arm64-release
+      - name: Verify and publish the guest tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          archive=screen-reader-lab-guest-darwin-arm64.zip
+          checksum=$(sha256sum "$archive")
+          [[ "$checksum" == "$(cat "$archive.sha256")" ]]
+          unzip -p "$archive" release.json | jq -e '
+            .development == false and .modified == false and
+            .screenreaders == env.GITHUB_SHA and
+            .files["guest/bin/cloudflared"] and .files["guest/voiceover-worker"] and
+            .files["guest/session.html"] and .files["runtime/bun"] and
+            .files["payload.sha256"] == .payload'
+          gh release create "screen-reader-lab-guest-$GITHUB_SHA" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "Screen Reader Lab guest tools ${GITHUB_SHA:0:12}" \
+            --notes "Follow the [Tart recipe](https://github.com/$GITHUB_REPOSITORY/blob/main/packages/screen-reader-lab-runtime/tart/README.md) to install the guest tools in a virtual Mac." "$archive" "$archive.sha256"
+          {
+            echo "### [Tart guest tools](https://github.com/$GITHUB_REPOSITORY/releases/tag/screen-reader-lab-guest-$GITHUB_SHA)"
+            printf '\nSHA-256 `%s`\n' "${checksum%% *}"
+          } >> "$GITHUB_STEP_SUMMARY"

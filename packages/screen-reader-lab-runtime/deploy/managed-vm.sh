@@ -55,7 +55,7 @@ start_guest() {
       logs="$HOME/Library/Logs/AccessLint"
       mkdir -p "$logs"
       set -m
-      nohup "$tart" run "$vm" >>"$logs/$vm.log" 2>&1 </dev/null 3>&- &
+      nohup "$tart" run --no-clipboard --no-audio "$vm" >>"$logs/$vm.log" 2>&1 </dev/null 3>&- &
       set +m
       ;;
     running) ;;

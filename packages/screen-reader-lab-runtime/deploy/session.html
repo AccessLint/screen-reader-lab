@@ -78,6 +78,7 @@
   let sequence = 0
   let sessionId
   let hostname = ""
+  let preview
   let watching = false
   let revision = 0
   let timer
@@ -116,21 +117,49 @@
     if (context.theme) document.documentElement.style.colorScheme = context.theme
   }
 
+  function clearPreview() {
+    clearTimeout(preview?.timer)
+    preview = undefined
+    watching = false
+    screenImage.hidden = true
+    screenImage.removeAttribute("src")
+  }
+
+  function scheduleRenewal(current) {
+    current.timer = setTimeout(async () => {
+      if (preview !== current) return
+      const reply = await request("tools/call", {
+        name: "voiceover_session_preview",
+        arguments: {sessionId, enabled: true, renew: true}
+      }).catch(() => undefined)
+      if (preview !== current) return
+      const view = reply?._meta
+      if (view?.phase === "ready" && view.watching === true && !view.error) {
+        scheduleRenewal(current)
+        return
+      }
+      clearPreview()
+      setText(watch, "Watch live")
+      setText(statusLine, [hostname, "Connected"].filter(Boolean).join(" · "))
+      setText(message, view?.error || "Preview stopped. Choose Watch live to try again.")
+    }, 3000)
+  }
+
   function render(view) {
     const active = view.phase === "ready"
     if (active && view.hostname) hostname = view.hostname
-    watching = active && view.watching
+    watching = active && !!preview && view.watching === true && !view.error
+    if (!watching && preview) clearPreview()
     watch.hidden = !active
     setText(watch, watching ? "Stop preview" : "Watch live")
-    const keepFrame = watching && view.busy && screenImage.hasAttribute("src")
     const phase = {
-      ready: view.frame || keepFrame ? "Live" : "Connected", closing: "Closing…", closed: "Closed",
+      ready: watching && view.frame ? "Live" : "Connected", closing: "Closing…", closed: "Closed",
       disconnected: "Disconnected", blocked: "Blocked", busy: "Busy"
     }[view.phase] ?? "Unavailable"
     statusLine.classList.toggle("live", active)
     setText(statusLine, [hostname, phase, view.cleanup && "Cleanup " + view.cleanup].filter(Boolean).join(" · "))
-    setText(message, view.error || (watching && !view.frame && !keepFrame ? "Waiting for the first frame…" : ""))
-    screenImage.hidden = !(watching && (view.frame || keepFrame))
+    setText(message, view.error || (watching && !view.frame ? "Waiting for the first frame…" : ""))
+    screenImage.hidden = !(watching && view.frame)
     if (screenImage.hidden) screenImage.removeAttribute("src")
     else if (view.frame) {
       const src = "data:image/jpeg;base64," + view.frame
@@ -148,7 +177,11 @@
     clearTimeout(timer)
     const current = ++revision
     const control = enabled !== undefined
-    if (control) watch.setAttribute("aria-disabled", "true")
+    if (control) {
+      watch.setAttribute("aria-disabled", "true")
+      if (enabled) preview = {}
+      else clearPreview()
+    }
     try {
       const reply = await request("tools/call", {
         name: control ? "voiceover_session_preview" : "voiceover_session_view",
@@ -157,6 +190,7 @@
       if (current !== revision) return
       const view = reply._meta ?? {phase: "closed"}
       render(view)
+      if (enabled && watching) scheduleRenewal(preview)
       if (view.phase === "ready" || view.phase === "closing") {
         timer = setTimeout(() => update(), watching ? 400 : 1200)
       }
@@ -169,7 +203,7 @@
   }
 
   watch.onclick = () => {
-    if (!watch.hasAttribute("aria-disabled")) update(!watching)
+    if (!watch.hidden && !watch.hasAttribute("aria-disabled")) update(!watching)
   }
   expand.onclick = async () => {
     const mode = displayMode !== "inline" ? "inline" : modes.includes("pip") ? "pip" : "fullscreen"
@@ -181,6 +215,18 @@
     }
   }
 
+  function disconnect() {
+    ++revision
+    clearTimeout(timer)
+    if (preview) {
+      send({id: ++sequence, method: "tools/call", params: {
+        name: "voiceover_session_preview", arguments: {sessionId, enabled: false}
+      }})
+    }
+    clearPreview()
+    watch.removeAttribute("aria-disabled")
+  }
+
   window.addEventListener("message", event => {
     if (event.source !== parent || event.data?.jsonrpc !== "2.0") return
     const {id, method, params} = event.data
@@ -190,8 +236,7 @@
     } else if (method === "ui/notifications/host-context-changed") {
       setContext(params)
     } else if (method === "ui/notifications/tool-result") {
-      ++revision
-      clearTimeout(timer)
+      disconnect()
       const result = params.structuredContent
       if (result?.outcome !== "opened") {
         hostname = ""
@@ -207,14 +252,7 @@
       render({phase: "ready"})
       update()
     } else if (method === "ui/resource-teardown") {
-      ++revision
-      clearTimeout(timer)
-      if (watching) {
-        send({id: ++sequence, method: "tools/call", params: {
-          name: "voiceover_session_preview", arguments: {sessionId, enabled: false}
-        }})
-      }
-      screenImage.removeAttribute("src")
+      disconnect()
       send({id, result: {}})
     }
   })

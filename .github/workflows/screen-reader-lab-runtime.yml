@@ -29,6 +29,7 @@ on:
       - 'action.yml'
       - '.github/workflows/setup-voiceover.yml'
       - '.github/workflows/screen-reader-lab-runtime.yml'
+      - '.github/workflows/publish-tart-guest.yml'
       - '.github/workflows/sign-voiceover-observer.yml'
       - '.github/workflows/publish-voiceover.yml'
       - '.github/scripts/release-voiceover-observer.sh'
@@ -89,19 +90,6 @@ jobs:
       - run: bun run --filter @accesslint/screen-reader-lab-runtime test
       - run: bun run --filter @accesslint/voiceover test
       - run: packages/screen-reader-lab-runtime/lib/cli.js --help
-      - name: Package the standalone Screen Reader Lab runtime
-        run: |
-          node packages/screen-reader-lab-runtime/scripts/package-desktop.ts ${{ inputs.release && '--release' || '' }}
-          (cd tmp/desktop && shasum -a 256 -c screen-reader-lab-runtime-darwin-arm64.zip.sha256)
-          node packages/screen-reader-lab-runtime/scripts/check-desktop.ts tmp/desktop/screen-reader-lab-runtime-darwin-arm64.zip
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: screen-reader-lab-runtime-darwin-arm64${{ inputs.release && '-release' || '' }}
-          path: |
-            tmp/desktop/screen-reader-lab-runtime-darwin-arm64.zip
-            tmp/desktop/screen-reader-lab-runtime-darwin-arm64.zip.sha256
-          compression-level: 0
-          if-no-files-found: error
       - name: Package the hosted Mac runtime
         run: |
           node packages/screen-reader-lab-runtime/scripts/package-desktop.ts --hosted ${{ inputs.release && '--release' || '' }}
@@ -113,5 +101,18 @@ jobs:
           path: |
             tmp/desktop/screen-reader-lab-hosted-runtime-darwin-arm64.zip
             tmp/desktop/screen-reader-lab-hosted-runtime-darwin-arm64.zip.sha256
+          compression-level: 0
+          if-no-files-found: error
+      - name: Package and verify the Tart guest tools
+        run: |
+          node packages/screen-reader-lab-runtime/scripts/package-guest.ts ${{ inputs.release && '--release' || '' }}
+          (cd tmp/guest && shasum -a 256 -c screen-reader-lab-guest-darwin-arm64.zip.sha256)
+          node packages/screen-reader-lab-runtime/scripts/check-guest.ts tmp/guest/screen-reader-lab-guest-darwin-arm64.zip
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: screen-reader-lab-guest-darwin-arm64${{ inputs.release && '-release' || '' }}
+          path: |
+            tmp/guest/screen-reader-lab-guest-darwin-arm64.zip
+            tmp/guest/screen-reader-lab-guest-darwin-arm64.zip.sha256
           compression-level: 0
           if-no-files-found: error

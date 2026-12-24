@@ -1,12 +1,10 @@
 # Screen Reader Lab Runtime
 
-Test Safari with VoiceOver using the [hosted MCP](#use-the-hosted-mcp) or a [local plugin](#install-the-plugin).
+Test Safari with VoiceOver using the [local plugin](#local-setup) or the [hosted MCP](#use-the-hosted-mcp). The local plugin runs the guest tools in an unpaired Tart VM. The hosted Mac app manages its own VM and connects it to AccessLint.
 
-Each runtime ZIP includes one `./scripts/screen-reader-lab` CLI. The plugin uses `local` to manage the VM and serve MCP over stdio. The Mac app uses `hosted` to manage a dedicated VM and connect it to AccessLint. Run `./scripts/screen-reader-lab --help` to see the commands in your installation.
+## Local setup
 
-## Local VoiceOver testing
-
-[Screen Reader Lab](https://github.com/AccessLint/skills/tree/main/plugins/screen-reader-lab) runs Safari and VoiceOver in a dedicated virtual machine on an Apple silicon Mac running macOS 26 or later. New VMs use macOS Tahoe 26. Setup reuses existing VMs. The local runtime includes Tart, Bun, the MCP server and the `voiceover-worker` guest executable.
+Start on an Apple silicon Mac running macOS 26 or later. [Install Tart](https://tart.run/quick-start/) and make sure your assistant can find `tart` on its `PATH`. You can start without a VM or an AccessLint account.
 
 ### Install the plugin
 
@@ -26,37 +24,33 @@ claude plugin marketplace add AccessLint/skills
 claude plugin install screen-reader-lab-local@accesslint
 ```
 
-Both plugins download the same 64 MB runtime on first launch and verify its SHA-256 before extracting it.
+In a new local chat, ask “Set up the local Screen Reader Lab plugin on this Mac and check the VoiceOver cursor.” Follow [local setup](https://github.com/AccessLint/skills/tree/main/plugins/screen-reader-lab#local-setup) or run the steps below yourself.
 
-Choose setup after installation or ask in a new local chat.
+### Prepare the VM
 
-> Set up Screen Reader Lab on this Mac and verify VoiceOver in Safari.
+Check `tart list` on the host. If `lab-local` or `screen-reader-lab-local-template` exists, continue to the setup command. Otherwise choose the instructions for your installation.
 
-For manual setup, run the following commands from the plugin directory in Terminal. Use `./scripts/screen-reader-lab local --help` for the command list or `./scripts/screen-reader-lab local setup --help` for an example. Help and `--version` work offline. Creating a VM downloads about 27 GB and expands to a 50 GB virtual disk. [Grant permissions inside the VM](#grant-permissions-in-the-vm) when prompted.
+- **Marketplace plugin** — [Build the local template](tart/README.md#build-the-local-template) with `--local` using the guest ZIP and checksum from the same [guest tools release](https://github.com/AccessLint/screen-reader-lab/releases?q=screen-reader-lab-guest), or [build the guest tools from source](#build-the-guest-tools).
+- **Desktop ZIP** — The ZIP includes the guest tools and Tart recipe. The setup command builds the local template for you.
+
+The first build downloads about 27 GB of macOS Tahoe and creates a 50 GB virtual disk. Follow the [permission prompts inside the VM](tart/README.md#build-the-local-template) for Automation, Accessibility and VoiceOver AppleScript control. On a blank guest desktop, open a Finder window so VoiceOver has an item to read.
+
+From the installed plugin directory on the host, run these commands one at a time.
 
 ```sh
 ./scripts/screen-reader-lab local setup
 ./scripts/screen-reader-lab local doctor
 ```
 
-Setup starts `accesslint-voiceover-local`, installs the matching worker, enables Safari WebDriver and checks the VoiceOver cursor. It includes Screen Recording access for live preview by default. Setup does not capture any frames.
+Setup creates `lab-local` from the template if needed, starts the clone with clipboard sharing and audio passthrough disabled and runs `screen-reader-lab authorize` inside it. Complete any remaining approvals there. The doctor command checks the VoiceOver cursor without prompting.
 
-To skip Screen Recording, run `./scripts/screen-reader-lab local setup --no-preview`. The same option works with `local reset`. It skips the permission request and check for that run and leaves any existing approval in place.
+Keep `lab-local` running, signed in and unpaired. Both clients run `./scripts/screen-reader-lab local mcp`, which connects with `tart exec -i lab-local /usr/local/bin/screen-reader-lab stdio`. For later sessions, run `./scripts/screen-reader-lab local start` first. If the tools are unavailable, reconnect the plugin once the guest is ready.
 
-On a fresh VM, setup turns off automatic webpage reading and tries to enable VoiceOver scripting, Automation, Accessibility and live preview for the signed observer. In the guest, one signed observer waits for VoiceOver to finish launching and verifies the cursor before setup continues. Setup checks the result even when stdin is closed. If it reports missing access, repeat the same command in Terminal to finish those steps.
+### Live preview
 
-MCP clients run `./scripts/screen-reader-lab local mcp` over stdio. Discovery lists the available tools without starting the VM.
+Only **Watch live** requests Screen Recording in the local VM. Follow the [guest instructions](tart/README.md#live-preview) if prompted. Denying or revoking access leaves text commands available. **Stop preview** ends sharing and leaves the session open.
 
-### Grant permissions in the VM
-
-Follow only the steps setup requests **inside the VM**. Existing VMs keep their settings, so you may see a prompt when adding preview later. The default guest username and password are both `admin`. In Terminal, setup advances automatically after each approval. If access is still missing after a few seconds, setup tries to open the relevant settings in the guest.
-
-1. Allow **Screen Reader Lab observer** to control VoiceOver. If you missed the prompt, check **System Settings → Privacy & Security → Automation**.
-2. In **Privacy & Security → Accessibility**, turn on **Screen Reader Lab observer**. If prompted, allow **Device Control and Data Access**.
-3. In **VoiceOver Utility → General**, enable **Allow VoiceOver to be controlled with AppleScript**.
-4. Unless you used `--no-preview`, allow the observer under **Privacy & Security → Screen & System Audio Recording**.
-
-If setup times out, rerun the same command to resume. Run `./scripts/screen-reader-lab local doctor` to diagnose an existing VM without requesting permissions.
+`voiceover_session_view` returns the latest snapshot. Polling never captures a frame, renews the preview, navigates Safari or starts cleanup. The widget starts and renews capture separately through `voiceover_session_preview`.
 
 ## Run a VoiceOver session
 
@@ -72,41 +66,53 @@ The local and hosted VM workers leave the page title intact. They use the native
 
 ### Test a development server on your Mac
 
-For an app running on port `3000`, run this in a separate terminal on your Mac.
+Enable Remote Login inside the guest. For an app running on port `3000`, run this from the installed plugin directory in a separate Terminal on your Mac.
 
 ```sh
 ./scripts/screen-reader-lab local forward 3000
 ```
 
-Leave it open and ask your agent to test `http://127.0.0.1:3000/`. Press Ctrl-C to stop forwarding.
+Verify the guest’s SSH host key. Leave Terminal open and ask your agent to test `http://127.0.0.1:3000/`. After verified cleanup, press Ctrl-C to stop forwarding.
 
 ## Use the hosted MCP
 
 Follow the [VoiceOver setup guide](https://www.accesslint.com/help/test-with-voiceover/) to approve websites and connect ChatGPT, Claude or Codex to `https://mcp.accesslint.com/mcp`. Pair your Mac for text entry. Eligible accounts can also run [tests on a temporary Mac](../../plugins/screen-reader-lab/README.md#temporary-mac-on-github-actions) through a selected GitHub repository. Each launch requires confirmation and uses the repository owner's GitHub Actions minutes.
 
-For service controls and diagnostics on a paired Mac, see [Manage the service](deploy/desktop/hosted-readme.md#manage-the-service).
+For the hosted Mac app or standalone hosted CLI, see [Set up a Mac for hosted Screen Reader Lab](deploy/desktop/hosted-readme.md). The hosted runtime uses `./scripts/screen-reader-lab hosted setup` and `./scripts/screen-reader-lab hosted connect` on the host. To run the worker in the foreground in a VM you manage, [pair a separate Tart clone](tart/README.md#pair-a-clone-with-accesslint).
+
+## Build the guest tools
+
+Use an Apple silicon Mac, Node.js 24, the macOS 26 SDK and the Bun version in [package.json](../../package.json). Run these commands from the repository root.
+
+```sh
+bun install --frozen-lockfile --ignore-scripts
+bun run package:guest
+node packages/screen-reader-lab-runtime/scripts/check-guest.ts tmp/guest/screen-reader-lab-guest-darwin-arm64.zip
+```
+
+The build creates a ZIP and SHA-256 checksum in `tmp/guest/` for the [Tart recipe](tart/README.md#build-the-template). It compiles a development observer by default. Use `--observer PATH` to supply a signed observer app. To assemble the local desktop plugin with the guest archive, follow the [desktop build instructions](https://github.com/AccessLint/skills/blob/main/desktop/screen-reader-lab/BUILD.md).
+
+Run [Publish Tart guest tools](../../.github/workflows/publish-tart-guest.yml) on `main` and approve observer signing to publish the guest ZIP and checksum under `screen-reader-lab-guest-<commit>`.
 
 ## Build from the workspace
 
 Run `bun run build:runtime` from the repository root, then use `packages/screen-reader-lab-runtime/lib/cli.js --help` for the development worker. Run `bun run format` separately to format sources.
 
-On an Apple silicon Mac, `bun run package:desktop` builds the local ZIP and writes its SHA-256 alongside it in `tmp/desktop`. Add `--hosted` for the hosted ZIP. Use `--observer PATH` to supply a signed observer app and an optional final directory to choose where to write the ZIP.
+For the hosted Mac app, `bun run package:desktop --hosted` builds the hosted ZIP and writes its SHA-256 alongside it in `tmp/desktop`. Use `--observer PATH` to supply a signed observer app and an optional final directory to choose where to write the ZIP.
 
-`bun run release:desktop` produces release artifacts in `tmp/desktop-release`. It signs and notarizes the observer or validates the notarization of a supplied app. Use `--help` to inspect either task without starting a build.
+`bun run release:desktop --hosted` produces release artifacts in `tmp/desktop-release`. It signs and notarizes the observer or validates the notarization of a supplied app. Use `--help` to inspect either task without starting a build.
 
 ### Initial guest configuration
 
-Both ZIPs bundle the [setup script](deploy/setup-voiceover.sh) used by the [GitHub Action](../../action.yml). The host sends it through Tart once, immediately after installing the worker in a newly cloned VM. The action runs it on the disposable runner with the project's installed observer. Both paths share the [VoiceOver startup checks](deploy/start-voiceover.sh). Tart needs no GitHub workflow or token.
+The [local Tart build](tart/README.md#build-the-local-template) configures Safari rendering and VoiceOver reading preferences. It uses interactive prompts in the guest and verifies a cursor read without checking Screen Recording.
 
-The script sets Safari GPU rendering and VoiceOver reading preferences before launch. The default preview profile includes Screen Recording. The GitHub Action with `preview: false` and local setup with `--no-preview` use the standard profile to skip Screen Recording. The hosted ZIP advertises `provisionsGuestPermissions` so the Mac app can explain these changes before downloading.
-
-This image customization uses private macOS preferences and privacy databases. It requires the guest’s System Integrity Protection to be disabled already and checks the observer’s Developer ID, team and bundle identifier. It never disables protection or replaces an existing privacy decision. Development builds with an ad hoc signature use the guide. A successful script exit alone does not establish readiness. The worker must read the VoiceOver cursor and check Screen Recording when preview is requested.
+The hosted ZIP, the template for pairing with AccessLint and the [GitHub Action](../../action.yml) use [automatic permission setup](deploy/setup-voiceover.sh). It checks the observer’s Developer ID, team and bundle identifier before updating private macOS preferences and privacy databases. It requires System Integrity Protection to be disabled already on the disposable image and leaves existing permission decisions and host settings unchanged. The GitHub Action accepts `preview: false` to skip Screen Recording. The hosted ZIP advertises `provisionsGuestPermissions` so the Mac app can explain these changes before downloading.
 
 ### Mac app permission guide
 
 The hosted runtime advertises `supportsPermissionSettings` in `release.json`. Over JSONL, `authorize NAME` requests one permission and `verify` checks again without prompting. The guide can send `settings NAME` to open the corresponding pane or VoiceOver Utility inside the guest. During a worker update, `sync` accepts `--request NAME` or `--settings NAME`. A shortcut opens only if the named permission is still the next one needed.
 
-The observer calls `CGPreflightScreenCaptureAccess()` during passive checks. On an explicit Screen Recording request, it calls `CGRequestScreenCaptureAccess()` and stays open for three seconds if access is still pending. This gives macOS time to list the short-lived observer in System Settings. To test this fallback, create a local VM with `local setup --no-preview` and rerun `local setup` in Terminal.
+The observer calls `CGPreflightScreenCaptureAccess()` during passive checks. On an explicit Screen Recording request, it calls `CGRequestScreenCaptureAccess()` and stays open for three seconds if access is still pending. This gives macOS time to list the short-lived observer in System Settings.
 
 ## Publish a hosted runtime for the Mac app
 

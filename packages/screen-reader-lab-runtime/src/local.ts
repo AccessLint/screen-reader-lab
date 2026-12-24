@@ -1,8 +1,10 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createGatewayLeases, type OpenSession } from './gateway-leases.js';
+import { verifyVoiceOverCursor, VoiceOverStartupError } from '@accesslint/voiceover';
+import { createGatewayLeases, guestSessions, type OpenSession } from './gateway-leases.js';
 import { checkGuestPermissions } from './permission-settings.js';
+import type { RequestPreview } from './session-view.js';
 import { runStdio } from './stdio.js';
 
 const instructions = {
@@ -53,7 +55,31 @@ export async function verifyObserver(
   }
 }
 
-export async function serveLocal(openSession: OpenSession, testUrl?: string) {
+export function localGuestSessions(
+  open = guestSessions(),
+  verify = verifyVoiceOverCursor,
+): OpenSession {
+  return async (target, options) => {
+    try {
+      await verify({ signal: options.signal });
+    } catch (error) {
+      throw new VoiceOverStartupError(error, {
+        status: 'verified',
+        browser: 'not-launched',
+        voiceover: 'unchanged',
+        reason: 'The observer could not read the VoiceOver cursor.',
+      });
+    }
+
+    return open(target, options);
+  };
+}
+
+export async function serveLocal(
+  openSession: OpenSession,
+  testUrl?: string,
+  preview?: { widget: () => string; requestPreview: RequestPreview },
+) {
   const leases = createGatewayLeases(
     join(homedir(), 'Library/Application Support/AccessLint/ScreenReaderLab/desktop'),
     testUrl === undefined ? 'per-session' : new URL(testUrl),
@@ -68,6 +94,7 @@ export async function serveLocal(openSession: OpenSession, testUrl?: string) {
         throw error;
       }
     },
+    preview?.requestPreview,
   );
-  await runStdio(leases);
+  await runStdio(leases, undefined, preview?.widget);
 }

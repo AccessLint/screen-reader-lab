@@ -10,7 +10,7 @@ import {
 } from '@accesslint/voiceover';
 import type { z } from 'zod/v4';
 import { testUrlSchema } from './config.js';
-import { createSessionView } from './session-view.js';
+import { createSessionView, type PreviewControl, type RequestPreview } from './session-view.js';
 
 type Navigation = VoiceOverSessionOptions['navigation'];
 export type OpenSession = (
@@ -28,6 +28,7 @@ type Lease = {
   principal: string;
   expiresAt: number;
   idleUntil: number;
+  hostname: string;
   session?: VoiceOverSession;
   view: ReturnType<typeof createSessionView>;
   startup: AbortController;
@@ -78,6 +79,7 @@ export function createGatewayLeases(
   stateDirectory: string,
   targetPolicy: URL | 'per-session',
   openSession: OpenSession,
+  requestPreview?: RequestPreview,
 ) {
   const desktop = createVoiceOverReservation(stateDirectory);
   const completed = new Map<string, { principal: string; receipt: Output }>();
@@ -173,8 +175,9 @@ export function createGatewayLeases(
       principal,
       expiresAt: now + lifetimeMs,
       idleUntil: now + lifetimeMs,
+      hostname: target.hostname,
       startup,
-      view: createSessionView(),
+      view: createSessionView(requestPreview),
       opening: Promise.resolve().then(() =>
         openSession(target, { signal: openingSignal, navigation }),
       ),
@@ -193,6 +196,32 @@ export function createGatewayLeases(
     const entry = completed.get(id);
 
     return entry?.principal === principal ? entry.receipt : unavailable();
+  }
+
+  function available(lease: Lease) {
+    return (
+      active === lease && !lease.closing && Date.now() < Math.min(lease.idleUntil, lease.expiresAt)
+    );
+  }
+
+  function view(principal: string, id: string) {
+    const lease = owned(principal, id);
+    if (!lease) {
+      const receipt = terminal(principal, id);
+      const cleanup = 'cleanup' in receipt ? receipt.cleanup : undefined;
+
+      return { phase: 'closed', watching: false, cleanup: cleanup?.status };
+    }
+
+    if (!available(lease)) {
+      return { phase: 'closing', watching: false };
+    }
+
+    if (!lease.session) {
+      return { phase: 'opening', watching: false };
+    }
+
+    return { ...lease.view.snapshot(), hostname: lease.hostname };
   }
 
   return {
@@ -275,6 +304,7 @@ export function createGatewayLeases(
       }
       session.signal.addEventListener('abort', () => scheduleClose(lease), { once: true });
       lease.idleUntil = Date.now() + idleMs;
+      lease.hostname = new URL(session.url).hostname;
 
       return {
         outcome: 'opened',
@@ -354,6 +384,7 @@ export function createGatewayLeases(
           cursorProgress: 'cursorProgress' in reply ? reply.cursorProgress : undefined,
         };
         if (!replay && !lease.closing && (action || reply.outcome === 'completed')) {
+          lease.hostname = new URL(session.url).hostname;
           lease.view.observe(output);
         }
 
@@ -365,31 +396,15 @@ export function createGatewayLeases(
       }
     },
 
-    async view(principal: string, id: string, signal: AbortSignal, enabled?: boolean) {
+    view,
+
+    async preview(principal: string, id: string, control: PreviewControl, signal: AbortSignal) {
       const lease = owned(principal, id);
-      if (!lease?.session) {
-        const receipt = terminal(principal, id);
-        const cleanup = 'cleanup' in receipt ? receipt.cleanup : undefined;
-
-        return { phase: 'closed', watching: false, cleanup: cleanup?.status };
+      if (lease?.session && available(lease)) {
+        await lease.view.preview(lease.session, control, signal, () => available(lease));
       }
-      const closing = () => {
-        if (lease.closing || Date.now() >= Math.min(lease.idleUntil, lease.expiresAt)) {
-          scheduleClose(lease);
 
-          return true;
-        }
-
-        return active !== lease || lease.session?.signal.aborted;
-      };
-      if (closing()) {
-        return { phase: 'closing', watching: false };
-      }
-      const snapshot = await lease.view.read(lease.session, signal, enabled);
-
-      return closing()
-        ? { phase: 'closing', watching: false }
-        : { ...snapshot, hostname: new URL(lease.session.url).hostname };
+      return view(principal, id);
     },
 
     status(principal: string, id: string) {

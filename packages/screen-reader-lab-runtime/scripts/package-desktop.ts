@@ -51,10 +51,13 @@ function parseDesktop(args: string[], task?: Task) {
     throw new UsageError('Provide an observer app path.');
   }
 
+  if (!values.help && !values.hosted) {
+    throw new UsageError('Use --hosted for the Mac app or package:guest for the local plugin.');
+  }
+
   return {
     help: values.help,
     build: task !== undefined,
-    hosted: !!values.hosted,
     release: task ? task === 'release:desktop' : !!values.release,
     observer: values.observer && resolve(values.observer),
     output: resolve(
@@ -65,14 +68,12 @@ function parseDesktop(args: string[], task?: Task) {
 
 export function runDesktop(args: string[], task?: Task) {
   const command = task ? `bun run ${task}` : 'node package-desktop.ts [--release]';
-  const usage = `Usage: ${command} [--hosted] [--observer PATH] [OUTPUT]`;
+  const usage = `Usage: ${command} --hosted [--observer PATH] [OUTPUT]`;
   try {
     const options = parseDesktop(args, task);
     if (options.help) {
       console.log(usage);
-      console.log(
-        'Package the local runtime on an Apple silicon Mac. Use --hosted for the hosted runtime.',
-      );
+      console.log('Package the hosted runtime for the Mac app on an Apple silicon Mac.');
       console.log(
         'Use --observer to supply an existing signed observer. Release builds require notarization.',
       );
@@ -286,20 +287,9 @@ function packageDesktop(values: ReturnType<typeof parseDesktop>) {
     });
     verifyObserver(observer, values.release);
     stageRuntime();
-    bundle(
-      values.hosted ? 'src/hosted-worker.ts' : 'src/desktop-worker.ts',
-      'guest/lib/worker.cjs',
-    );
-    if (values.hosted) {
-      stageTunnel();
-      copy(join(desktop, 'hosted-service.sh'), 'host/hosted-service.sh');
-      copy(join(desktop, 'hosted-readme.md'), 'README.md');
-    } else {
-      bundle('deploy/tart-mcp.ts', 'host/tart-mcp.cjs');
-      copy(join(deploy, 'session.html'), 'host/session.html');
-      copy(join(deploy, 'provision-tart.sh'), 'host/provision-tart.sh');
-      copy(join(desktop, 'vm-cli.sh'), 'scripts/vm-cli.sh');
-    }
+    bundle('src/hosted-worker.ts', 'guest/lib/worker.cjs');
+    stageTunnel();
+    copy(join(desktop, 'hosted-readme.md'), 'README.md');
     stageNotices();
     for (const name of [
       'managed-vm.sh',
@@ -309,11 +299,14 @@ function packageDesktop(values: ReturnType<typeof parseDesktop>) {
     ]) {
       copy(join(deploy, name), `host/${name}`);
     }
-    for (const name of ['bundled-worker.sh', 'install-worker.sh']) {
+    for (const name of [
+      'bundled-worker.sh',
+      'install-worker.sh',
+      'hosted.sh',
+      'hosted-service.sh',
+    ]) {
       copy(join(desktop, name), `host/${name}`);
     }
-    const mode = values.hosted ? 'hosted.sh' : 'local.sh';
-    copy(join(desktop, mode), `host/${mode}`);
     copy(join(desktop, 'screen-reader-lab'), 'scripts/screen-reader-lab', 0o755);
     copy(join(desktop, 'voiceover-worker'), 'guest/voiceover-worker', 0o755);
     for (const name of [
@@ -356,16 +349,14 @@ function packageDesktop(values: ReturnType<typeof parseDesktop>) {
       tart: tart.version,
       payload: files['payload.sha256'],
       files,
-      ...(values.hosted && {
-        cloudflared: cloudflared.version,
-        interfaceVersion: 1,
-        supportsPairing: true,
-        supportsWorkerSync: true,
-        supportsPairingRenewal: true,
-        supportsPermissionSettings: true,
-        provisionsGuestPermissions: true,
-        imageSize: image.size,
-      }),
+      cloudflared: cloudflared.version,
+      interfaceVersion: 1,
+      supportsPairing: true,
+      supportsWorkerSync: true,
+      supportsPairingRenewal: true,
+      supportsPermissionSettings: true,
+      provisionsGuestPermissions: true,
+      imageSize: image.size,
     };
     writeFileSync(join(stage, 'release.json'), `${JSON.stringify(release, null, 2)}\n`);
 
@@ -373,8 +364,7 @@ function packageDesktop(values: ReturnType<typeof parseDesktop>) {
   }
 
   function writeArchive(names: string[]) {
-    const runtime = values.hosted ? 'hosted-runtime' : 'runtime';
-    const name = `screen-reader-lab-${runtime}-darwin-arm64.zip`;
+    const name = 'screen-reader-lab-hosted-runtime-darwin-arm64.zip';
     const archive = join(temp, name);
     const timestamp = new Date('1980-01-01T00:00:00Z');
     for (const file of names) {
