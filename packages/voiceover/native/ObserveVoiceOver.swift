@@ -316,6 +316,8 @@ private enum ObserveVoiceOver {
                 return .automation
             case Int(errAEEventNotHandled), Int(errAEPrivilegeError):
                 return .voiceOverAppleScript
+            case Int(errAEEventFailed) where !preview:
+                return .voiceOverAppleScript
             default:
                 throw error
             }

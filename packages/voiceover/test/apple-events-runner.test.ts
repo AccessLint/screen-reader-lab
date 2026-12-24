@@ -426,7 +426,7 @@ test('preview checks the page around capture and withholds a frame after navigat
   const { runner, signal, sent, close } = await startActionRunner();
   let checks = 0;
   const page = {
-    async verify() {
+    async verifyPreview() {
       checks++;
       if (checks === 4) {
         throw new Error('Page changed');

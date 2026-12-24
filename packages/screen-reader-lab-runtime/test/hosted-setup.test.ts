@@ -13,7 +13,7 @@ const targetId = 'accesslint-voiceover-hosted';
 const envelope = { version: 1, operationId, targetId };
 
 function harness(t: TestContext) {
-  const { home, root, launcher, calls, payload } = runtimeFixture(t, 'hosted');
+  const { home, root, launcher, calls, payload } = runtimeFixture(t);
 
   function run(...args: string[]) {
     const reply = spawnSync(launcher, ['hosted', '--jsonl', ...args], {
@@ -487,7 +487,7 @@ test('sync leaves stopped and paused Macs alone until explicitly resumed', mac, 
   assert.equal(sync().result.state, 'stopped');
   assert.doesNotMatch(calls(), /^run |^exec /m);
   assert.equal(sync('--start').result.state, 'unpaired');
-  assert.match(calls(), /^run accesslint-voiceover-hosted$/m);
+  assert.match(calls(), /^run --no-clipboard --no-audio accesslint-voiceover-hosted$/m);
   writeFileSync(join(guest, 'paired'), '');
   assert.equal(sync().result.state, 'paused');
   assert.doesNotMatch(calls(), /mktemp| sync --build| wait$/m);
@@ -708,7 +708,7 @@ test(
   'service inspection verifies the loaded program and records the highest matching build',
   mac,
   (t) => {
-    const { host, home, payload } = runtimeFixture(t, 'hosted');
+    const { host, home, payload } = runtimeFixture(t);
     const root = join(home, 'Library/Application Support/AccessLint/ScreenReaderLab');
     const agents = join(home, 'Library/LaunchAgents');
     const label = 'com.accesslint.voiceover.hosted';

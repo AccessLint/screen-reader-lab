@@ -53,7 +53,7 @@ jobs:
           changed sdk .github/workflows/voiceover-tests.yml tsconfig.voiceover.json 'packages/voiceover*/*' \
             tests/voiceover-packages tests/voiceover-regressions
           changed runtime action.yml .github/workflows/setup-voiceover.yml \
-            .github/workflows/screen-reader-lab-runtime.yml .github/workflows/sign-voiceover-observer.yml \
+            .github/workflows/screen-reader-lab-runtime.yml .github/workflows/publish-tart-guest.yml .github/workflows/sign-voiceover-observer.yml \
             .github/workflows/publish-voiceover.yml .github/scripts/release-voiceover-observer.sh \
             packages/voiceover packages/screen-reader-lab-runtime
           changed style .github/workflows/code-style.yml biome.json biome-padding.jsonc \

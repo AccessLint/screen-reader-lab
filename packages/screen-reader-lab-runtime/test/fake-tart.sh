@@ -32,7 +32,8 @@ case "$1" in
     echo 'cloned'
     ;;
   run)
-    echo running > "$HOME/$2/state"
+    [[ "$2" = --no-clipboard && "$3" = --no-audio ]] || exit 1
+    echo running > "$HOME/$4/state"
     ;;
   stop)
     echo stopped > "$HOME/$2/state"

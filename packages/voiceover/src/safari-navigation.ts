@@ -256,6 +256,7 @@ export function createPageNavigation(
     identify: (signal: AbortSignal) => pin(start.href, signal),
     prepareNavigation: approve && prepareNavigation,
     verify,
+    verifyPreview: verify,
   };
 }
 
@@ -313,6 +314,24 @@ function createSiteNavigation(
     },
     get href() {
       return lastAllowed ?? start.href;
+    },
+    async verifyPreview(signal: AbortSignal) {
+      const expected = lastAllowed;
+      if (!expected || (await request('GET', '/url', signal)) !== expected) {
+        throw new Error('Safari left the verified test page.');
+      }
+      const verified = await request('POST', '/execute/sync', signal, {
+        script: `
+          const [expected, marker] = arguments;
+          const state = window[marker];
+          return location.href === expected && state?.page === document && state.blocked === false
+            && ${isolated ? 'document.hasFocus()' : 'document.title === marker'};
+        `,
+        args: [expected, marker],
+      });
+      if (verified !== true) {
+        throw new Error('Could not verify the Safari page for preview.');
+      }
     },
     async verify(signal?: AbortSignal) {
       let blocked = false;

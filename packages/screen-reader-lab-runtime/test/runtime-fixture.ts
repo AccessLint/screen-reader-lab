@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 
-export function runtimeFixture(t: TestContext, mode: 'local' | 'hosted') {
+export function runtimeFixture(t: TestContext) {
   const home = mkdtempSync(join(tmpdir(), 'Screen Reader Lab setup '));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const root = join(home, 'Screen Reader Lab');
@@ -34,14 +34,8 @@ export function runtimeFixture(t: TestContext, mode: 'local' | 'hosted') {
   ]) {
     copyFileSync(new URL(name, deploy), join(host, name));
   }
-  for (const name of ['bundled-worker.sh', 'install-worker.sh', `${mode}.sh`]) {
+  for (const name of ['bundled-worker.sh', 'install-worker.sh', 'hosted.sh', 'hosted-service.sh']) {
     copyFileSync(new URL(`desktop/${name}`, deploy), join(host, name));
-  }
-  if (mode === 'hosted') {
-    copyFileSync(new URL('desktop/hosted-service.sh', deploy), join(host, 'hosted-service.sh'));
-  } else {
-    copyFileSync(new URL('provision-tart.sh', deploy), join(host, 'provision-tart.sh'));
-    copyFileSync(new URL('desktop/vm-cli.sh', deploy), join(scripts, 'vm-cli.sh'));
   }
   copyFileSync(new URL('desktop/screen-reader-lab', deploy), launcher);
   chmodSync(launcher, 0o700);
@@ -55,7 +49,7 @@ export function runtimeFixture(t: TestContext, mode: 'local' | 'hosted') {
       interfaceVersion: 1,
       worker: '1',
       payload,
-      supportsWorkerSync: mode === 'hosted',
+      supportsWorkerSync: true,
     }),
   );
   const calls = () => readFileSync(join(home, 'calls'), 'utf8');

@@ -7,6 +7,12 @@ metadata:
 
 Give one step at a time. Never launch during setup or ask for credentials or pairing codes.
 
+## Local setup
+
+For an explicit local plugin or localhost request, share [local setup](https://github.com/AccessLint/skills/tree/main/plugins/screen-reader-lab#local-setup) and stop. The local plugin uses Tart on the host Mac and works without pairing. Its setup command creates the unpaired `lab-local` VM. Approve VoiceOver permissions inside the guest. Only **Watch live** requests Screen Recording.
+
+## Hosted setup
+
 Call `voiceover_workers_list({})` on `https://mcp.accesslint.com/mcp`. For missing tools or unknown inventory, check OAuth and the [workspace](https://app.accesslint.com/settings/voiceover_workers). For status requests, check the named Mac, repository or page, report and stop.
 
 Honor the user’s choice. Otherwise offer **Use my Mac** and, when `githubSetup` or `cloud.enabled` is available, **Use a temporary Mac with GitHub Actions**.

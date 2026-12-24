@@ -230,6 +230,11 @@ export function createSafariTarget(
 
     verify,
 
+    async verifyPreview(signal: AbortSignal) {
+      await verifyWindow(signal);
+      await page.verifyPreview(signal);
+    },
+
     get href() {
       return page.href;
     },

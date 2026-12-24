@@ -6,28 +6,82 @@ type Sample = {
   source?: string;
 };
 
-export function createSessionView() {
+export type RequestPreview = (signal: AbortSignal) => Promise<void>;
+export type PreviewControl = { enabled: boolean; renew?: boolean };
+
+const watchMs = 6000;
+const frameIntervalMs = 400;
+
+export function createSessionView(requestPreview?: RequestPreview) {
   let sample: Sample | undefined;
-  let timer: NodeJS.Timeout | undefined;
-  let capture: AbortController | undefined;
+  let frame: string | undefined;
   let error: string | undefined;
+  let expiresAt = 0;
+  let expiry: NodeJS.Timeout | undefined;
+  let captureTimer: NodeJS.Timeout | undefined;
+  let pending: AbortController | undefined;
 
   function interrupt() {
-    capture?.abort();
+    pending?.abort();
+    frame = undefined;
   }
 
-  function stop() {
-    clearTimeout(timer);
-    timer = undefined;
-    error = undefined;
+  function stop(message?: string) {
+    clearTimeout(expiry);
+    clearInterval(captureTimer);
+    expiry = undefined;
+    captureTimer = undefined;
+    expiresAt = 0;
+    error = message;
     interrupt();
   }
 
   function snapshot() {
-    return { phase: 'ready', watching: !!timer, sample, error };
+    const watching = Date.now() < expiresAt;
+
+    return { phase: 'ready', watching, sample, error, ...(watching && frame && { frame }) };
+  }
+
+  function renew() {
+    expiresAt = Date.now() + watchMs;
+    clearTimeout(expiry);
+    expiry = setTimeout(stop, watchMs);
+    expiry.unref();
+  }
+
+  async function run(
+    session: VoiceOverSession,
+    signal: AbortSignal | undefined,
+    operation: (signal: AbortSignal) => Promise<void>,
+    failure: string,
+  ) {
+    const controller = new AbortController();
+    pending = controller;
+    const cancelled = AbortSignal.any([
+      controller.signal,
+      session.signal,
+      ...(signal ? [signal] : []),
+    ]);
+    const lifetime = AbortSignal.any([cancelled, AbortSignal.timeout(4500)]);
+    try {
+      lifetime.throwIfAborted();
+      await operation(lifetime);
+      lifetime.throwIfAborted();
+
+      return true;
+    } catch {
+      if (!cancelled.aborted) {
+        stop(failure);
+      }
+
+      return false;
+    } finally {
+      pending = undefined;
+    }
   }
 
   return {
+    snapshot,
     interrupt,
     close() {
       stop();
@@ -36,58 +90,96 @@ export function createSessionView() {
     observe({ cursorText, lastPhrase, source }: Sample) {
       sample = { cursorText, lastPhrase, source };
     },
-    async read(session: VoiceOverSession, signal: AbortSignal, enabled?: boolean) {
-      if (enabled === false) {
+    async preview(
+      session: VoiceOverSession,
+      { enabled, renew: renewal }: PreviewControl,
+      signal: AbortSignal,
+      active: () => boolean,
+    ) {
+      if (!enabled) {
         stop();
-      } else if (enabled && !timer) {
-        error = undefined;
-        timer = setTimeout(stop, 6000);
-        timer.unref();
+
+        return;
       }
 
-      if (!timer) {
-        return snapshot();
-      }
-      timer.refresh();
-      if (capture || session.status().phase !== 'ready') {
-        return { ...snapshot(), busy: true };
+      if (signal.aborted) {
+        return;
       }
 
+      if (Date.now() < expiresAt) {
+        renew();
+
+        return;
+      }
+
+      if (renewal || pending) {
+        return;
+      }
+
+      stop();
       if (!session.preview) {
-        stop();
         error = 'This worker does not support live preview. Update the guest worker.';
 
-        return snapshot();
+        return;
       }
 
-      const request = new AbortController();
-      capture = request;
-      const lifetime = AbortSignal.any([
-        request.signal,
-        session.signal,
-        signal,
-        AbortSignal.timeout(4500),
-      ]);
-      try {
-        const frame = await session.preview(lifetime);
-        lifetime.throwIfAborted();
-        if (!frame) {
-          stop();
-          error = 'Grant Screen Recording to Screen Reader Lab observer in the guest.';
+      if (requestPreview) {
+        if (session.status().phase !== 'ready') {
+          error = 'VoiceOver is busy. Choose Watch live again when the command finishes.';
 
-          return snapshot();
+          return;
         }
 
-        return { ...snapshot(), frame };
-      } catch {
-        if (!request.signal.aborted && !signal.aborted && !session.signal.aborted) {
+        const allowed = await run(
+          session,
+          signal,
+          requestPreview,
+          'Allow Screen Recording for Screen Reader Lab observer in the VM, return to Safari and choose Watch live again.',
+        );
+        if (!allowed || !active() || signal.aborted) {
+          return;
+        }
+      }
+
+      const capture = session.preview.bind(session);
+      async function update(request?: AbortSignal) {
+        if (!active() || Date.now() >= expiresAt) {
           stop();
-          error = 'Could not capture the test window. Keep Safari in front and try again.';
+
+          return;
         }
 
-        return { ...snapshot(), busy: !!timer };
-      } finally {
-        capture = undefined;
+        if (pending) {
+          return;
+        }
+
+        await run(
+          session,
+          request,
+          async (lifetime) => {
+            if (session.status().phase !== 'ready') {
+              return;
+            }
+
+            const image = await capture(lifetime);
+            lifetime.throwIfAborted();
+            if (!image) {
+              stop('Grant Screen Recording to Screen Reader Lab observer in the guest.');
+
+              return;
+            }
+            frame = image;
+          },
+          'Could not capture the test window. Keep Safari in front and try again.',
+        );
+      }
+
+      renew();
+      captureTimer = setInterval(() => void update(), frameIntervalMs);
+      captureTimer.unref();
+      await update(signal);
+      if (signal.aborted) {
+        stop();
       }
     },
   };

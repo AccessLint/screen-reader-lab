@@ -4,6 +4,10 @@ Check what VoiceOver announces as you move through a website in Safari. Ask Clau
 
 You need an AccessLint account with VoiceOver enabled and a website you have permission to test. Use a paired Mac or, if your account has GitHub Actions access in AccessLint, run a temporary Mac in a repository you control. You can run Claude on another device.
 
+## Local setup
+
+For local testing on an Apple silicon Mac running macOS 26 or later, use the separate [local plugin](https://github.com/AccessLint/skills/tree/main/plugins/screen-reader-lab#local-setup) with Tart installed on your Mac. You can start without a VM or AccessLint account.
+
 ## Connect to AccessLint
 
 In [Your plugins](https://claude.ai/customize/plugins/yours), open **Screen Reader Lab → Connectors** and sign in to AccessLint. In Claude Code, [install the plugin](https://github.com/AccessLint/screen-reader-lab#test-with-an-assistant), then select `plugin:screen-reader-lab:accesslint` in `/mcp`.
