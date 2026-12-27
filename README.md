@@ -9,7 +9,7 @@ Check what macOS VoiceOver announces as you navigate headings, follow links and 
 
 ### Local setup
 
-On an Apple silicon Mac running macOS 26 or later, [install Tart](https://tart.run/quick-start/) and [the local plugin](packages/screen-reader-lab-runtime/README.md#install-the-plugin). You can start without a VM. Follow [local setup](https://github.com/AccessLint/skills/tree/main/plugins/screen-reader-lab#local-setup) and approve VoiceOver access inside the VM. Only **Watch live** requests Screen Recording.
+On an Apple silicon Mac running macOS 26 or later, [install the local plugin](packages/screen-reader-lab-runtime/README.md#install-the-plugin). Version 0.7.1 supplies Tart and builds the local template for you. You can start without a VM. Follow [local setup](https://github.com/AccessLint/skills/tree/main/plugins/screen-reader-lab#local-setup) and approve VoiceOver access inside the VM. Only **Watch live** requests Screen Recording.
 
 ### Connect to AccessLint
 

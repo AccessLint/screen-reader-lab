@@ -6,7 +6,7 @@ You need an AccessLint account with VoiceOver enabled and a website you have per
 
 ## Local setup
 
-For local testing on an Apple silicon Mac running macOS 26 or later, use the separate [local plugin](https://github.com/AccessLint/skills/tree/main/plugins/screen-reader-lab#local-setup) with Tart installed on your Mac. You can start without a VM or AccessLint account.
+For local testing on an Apple silicon Mac running macOS 26 or later, use the separate [local plugin](https://github.com/AccessLint/skills/tree/main/plugins/screen-reader-lab#local-setup) which supplies Tart and builds the local template automatically. You can start without a VM or AccessLint account.
 
 ## Connect to AccessLint
 
