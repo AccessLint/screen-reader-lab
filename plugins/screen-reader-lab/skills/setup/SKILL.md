@@ -9,7 +9,7 @@ Give one step at a time. Never launch during setup or ask for credentials or pai
 
 ## Local setup
 
-For an explicit local plugin or localhost request, share [local setup](https://github.com/AccessLint/skills/tree/main/plugins/screen-reader-lab#local-setup) and stop. The local plugin uses Tart on the host Mac and works without pairing. Its setup command creates the unpaired `lab-local` VM. Approve VoiceOver permissions inside the guest. Only **Watch live** requests Screen Recording.
+For an explicit local plugin or localhost request, share [local setup](https://github.com/AccessLint/skills/tree/main/plugins/screen-reader-lab#local-setup) and stop. The local plugin supplies Tart and creates or reuses the unpaired `lab-local` VM. Approve VoiceOver permissions inside the guest. Only **Watch live** requests Screen Recording.
 
 ## Hosted setup
 

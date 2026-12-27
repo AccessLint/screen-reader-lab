@@ -1,8 +1,8 @@
 # Build a Tart template for VoiceOver tests
 
-For [local setup](https://github.com/AccessLint/skills/tree/main/plugins/screen-reader-lab#local-setup), you can start without a VM. The desktop ZIP includes the guest tools and this recipe. If you installed that ZIP, [run the plugin setup command](#use-the-local-plugin) to build the template automatically.
+For Codex or Claude Code, [use the local plugin](#use-the-local-plugin) to build the local template automatically with bundled Tart. You can start without a VM.
 
-Use this recipe for the local plugin, standalone guest tools or a VM paired with AccessLint. Local and paired testing use separate templates.
+Use this manual recipe for standalone guest tools or a VM paired with AccessLint. Local and paired testing use separate templates.
 
 | What you need | Clone | How your assistant connects |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ From the repository root on the host, use the command below for [local testing](
 
 ## Build the local template
 
-For the marketplace plugin or standalone guest tools, build `screen-reader-lab-local-template` with `--local`. If `tart list` already shows this template or the unpaired `lab-local` clone, you can [run plugin setup](#use-the-local-plugin) directly.
+For standalone guest tools, build `screen-reader-lab-local-template` with `--local`. If `tart list` already shows this template or the unpaired `lab-local` clone, you can [run plugin setup](#use-the-local-plugin) directly.
 
 ```sh
 bash packages/screen-reader-lab-runtime/tart/build.sh --local tmp/guest/screen-reader-lab-guest-darwin-arm64.zip
@@ -43,7 +43,7 @@ If the guest desktop is blank, open a Finder window so VoiceOver has an item to 
 
 ### Use the local plugin
 
-[Install the plugin](../README.md#install-the-plugin) in Codex or Claude Code. Run setup from the installed plugin directory on the host.
+[Install the plugin](../README.md#install-the-plugin) in Codex or Claude Code. Skip the manual Tart installation and template build. Run setup from the installed plugin directory on the host.
 
 ```sh
 ./scripts/screen-reader-lab local setup

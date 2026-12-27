@@ -4,7 +4,7 @@ Test Safari with VoiceOver using the [local plugin](#local-setup) or the [hosted
 
 ## Local setup
 
-Start on an Apple silicon Mac running macOS 26 or later. [Install Tart](https://tart.run/quick-start/) and make sure your assistant can find `tart` on its `PATH`. You can start without a VM or an AccessLint account.
+Start on an Apple silicon Mac running macOS 26 or later. The [0.7.1 local plugin](https://github.com/AccessLint/skills/releases/tag/screen-reader-lab-v0.7.1) supplies its own copy of Tart. You can start without a VM or an AccessLint account.
 
 ### Install the plugin
 
@@ -28,10 +28,7 @@ In a new local chat, ask “Set up the local Screen Reader Lab plugin on this Ma
 
 ### Prepare the VM
 
-Check `tart list` on the host. If `lab-local` or `screen-reader-lab-local-template` exists, continue to the setup command. Otherwise choose the instructions for your installation.
-
-- **Marketplace plugin** — [Build the local template](tart/README.md#build-the-local-template) with `--local` using the guest ZIP and checksum from the same [guest tools release](https://github.com/AccessLint/screen-reader-lab/releases?q=screen-reader-lab-guest), or [build the guest tools from source](#build-the-guest-tools).
-- **Desktop ZIP** — The ZIP includes the guest tools and Tart recipe. The setup command builds the local template for you.
+Setup reuses the unpaired `lab-local` VM or creates it from `screen-reader-lab-local-template`. If both are missing, setup builds the template automatically. The marketplace plugin downloads and verifies Tart on first use and fetches the guest tools when it needs to build the template. The desktop ZIP includes both.
 
 The first build downloads about 27 GB of macOS Tahoe and creates a 50 GB virtual disk. Follow the [permission prompts inside the VM](tart/README.md#build-the-local-template) for Automation, Accessibility and VoiceOver AppleScript control. On a blank guest desktop, open a Finder window so VoiceOver has an item to read.
 
