@@ -32,10 +32,14 @@ jobs:
       - name: Install the tunnel client dependencies
         working-directory: packages/voiceover-session
         run: npm ci --ignore-scripts --workspaces=false
+      - name: Check session isolation and cleanup failures
+        working-directory: packages/voiceover-session
+        run: node --test test/nvda.test.mjs
       - run: npm ci --ignore-scripts
       - run: npm exec --offline -- guidepup setup --ci
       - run: npm exec --offline -- guidepup install
       - name: Read the fixture with NVDA and Chrome
+        timeout-minutes: 3
         run: npm test
       - name: Verify desktop cleanup
         if: always()

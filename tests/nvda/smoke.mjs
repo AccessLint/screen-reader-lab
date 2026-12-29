@@ -26,11 +26,7 @@ const steps = [
 let index = 0;
 let browser;
 let finished;
-const lease = {
-  reader: 'nvda',
-  browser: 'chrome',
-  expiresAt: Date.now() + 120000,
-  openTunnel: relay.openTunnel,
+const worker = {
   async poll({ ready, commandId, receipt, preview, navigate }) {
     assert.ok(ready && !navigate && !preview);
     if (index) {
@@ -61,7 +57,9 @@ const lease = {
 };
 
 try {
-  await runSession(lease, AbortSignal.timeout(120000), {
+  const signal = AbortSignal.timeout(120000);
+  const lease = await relay.claim(signal, worker);
+  await runSession(lease, signal, {
     reader: nvda,
     async launch() {
       browser = await chromium.launch({

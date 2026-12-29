@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import WebSocket, { WebSocketServer } from 'ws';
-import { openTunnel } from '../tunnel.mjs';
+import { claimNvdaSession } from '../api.mjs';
 
 export async function previewRelay(html) {
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 });
@@ -34,9 +34,34 @@ export async function previewRelay(html) {
   });
   return {
     requests,
-    openTunnel(signal) {
-      return openTunnel(target, {
-        signal, sessionId, token,
+    claim(signal, worker) {
+      const identity = randomUUID();
+      const env = {
+        REQUEST_ID: sessionId,
+        ACTIONS_ID_TOKEN_REQUEST_URL: 'https://test.actions.githubusercontent.com/identity',
+        ACTIONS_ID_TOKEN_REQUEST_TOKEN: randomUUID(),
+      };
+      const base = 'https://app.accesslint.com/api/v1/nvda_cloud_workers/' + sessionId + '/';
+      return claimNvdaSession(env, signal, {
+        async send(endpoint, options) {
+          if (endpoint instanceof URL) {
+            assert.equal(endpoint.searchParams.get('audience'), 'https://app.accesslint.com/nvda-cloud');
+            return Response.json({ value: identity });
+          }
+          if (endpoint === base + 'claim') {
+            assert.equal(options.headers.Authorization, 'Bearer ' + identity);
+            return Response.json({
+              reader: 'nvda', browser: 'chrome', tunnel: target,
+              token, expires_at: Math.floor(Date.now() / 1000) + 120,
+            });
+          }
+          assert.equal(options.headers.Authorization, 'Bearer ' + token);
+          const payload = JSON.parse(options.body);
+          if (endpoint === base + 'poll') return Response.json(await worker.poll(payload));
+          assert.equal(endpoint, base + 'finish');
+          await worker.finish(payload);
+          return new Response(null, { status: 204 });
+        },
         connect: (_, options) => new WebSocket(
           'ws://127.0.0.1:' + server.address().port, 'actioncable-v1-json', options,
         ),
