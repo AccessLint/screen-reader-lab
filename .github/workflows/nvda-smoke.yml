@@ -33,7 +33,7 @@ jobs:
       - run: npm exec --offline -- guidepup setup --ci
       - run: npm exec --offline -- guidepup install
       - name: Read the fixture with NVDA and Chrome
-        run: node smoke.mjs
+        run: npm test
       - name: Verify desktop cleanup
         if: always()
         run: |
