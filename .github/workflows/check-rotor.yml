@@ -1,0 +1,60 @@
+name: Check Guidepup VoiceOver rotor
+
+on:
+  push:
+    branches: [codex/check-guidepup-rotor-ymtalgoa]
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, xcode-27]
+    runs-on: ${{ matrix.os }}
+    name: VoiceOver rotor on ${{ matrix.os }}
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: tests/reader-comparison
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install locked dependencies
+        id: deps
+        run: npm ci --workspaces=false --ignore-scripts --no-audit --no-fund
+      - name: Check Apple desktop
+        run: |
+          sw_vers
+          /usr/bin/safaridriver --version
+          [[ $(uname -m) == arm64 ]]
+          launchctl print "gui/$(id -u)" >/dev/null
+          /usr/bin/open -R "/System/Applications/Utilities/VoiceOver Utility.app"
+      - name: Set up Guidepup
+        timeout-minutes: 3
+        run: |
+          npm exec --offline -- guidepup setup --ci
+          npm exec --offline -- guidepup install
+      - name: Enable Safari WebDriver
+        run: sudo -n /usr/bin/safaridriver --enable
+      - name: Build independent window check
+        run: swiftc -parse-as-library ../../packages/voiceover/native/VoiceOverRotor.swift RotorWindow.swift -o "$RUNNER_TEMP/rotor-window"
+      - name: Test Guidepup rotor in Safari
+        timeout-minutes: 4
+        run: node rotor.mjs
+      - name: Check Guidepup desktop release
+        if: always()
+        run: |
+          for _ in {1..20}; do
+            if ! pgrep -x 'VoiceOver|safaridriver' >/dev/null; then exit 0; fi
+            sleep 0.5
+          done
+          pgrep -xl 'VoiceOver|safaridriver'
+          exit 1
