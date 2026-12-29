@@ -28,6 +28,7 @@ test('rejects mixed targets, other readers and invalid tunnel paths before conne
     await assert.rejects(attempt(claimNvdaSession, change), /Expected an NVDA|Unexpected screen reader|Invalid session target/);
   }
   await assert.rejects(attempt(claimSession, {}), /Unexpected screen reader/);
+  await assert.rejects(attempt(claimSession, { reader: 'voiceover' }), /Unexpected browser/);
 });
 
 test('rejects arbitrary keys, extra fields and commands for other readers', () => {
@@ -46,6 +47,8 @@ test('claim, relay, poll and finish use a single scoped session', async (t) => {
     poll: () => ({ action: 'close' }),
     finish: (message) => { finished = message; },
   });
+  assert.equal(lease.reader, 'nvda');
+  assert.equal(lease.browser, 'chrome');
   const tunnel = await lease.openTunnel(signal);
   t.after(() => tunnel.close());
   assert.equal(await (await fetch(tunnel.url)).text(), '<h1>Test</h1>');

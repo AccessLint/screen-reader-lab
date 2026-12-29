@@ -157,6 +157,53 @@ test('opens isolated Safari and replays bounded receipts without repeating input
   assert.deepEqual(f.reports, [finished]);
 });
 
+test('VoiceOver forwards movement, activation and rotor commands to one SDK session', async () => {
+  const commands = [
+    { kind: 'move', direction: 'forward' },
+    { kind: 'act', action: 'vo-activate' },
+    { kind: 'rotor', action: 'open' },
+    { kind: 'rotor', action: 'cancel' },
+  ];
+  const steps = commands.map((command, index) => ({
+    action: 'command', commandId: String(index), command,
+  }));
+  const f = fixture(...steps.slice(0, 2), steps[1], steps[2], watching, steps[3], close);
+  f.session.run = async (request, { signal }) => {
+    signal.throwIfAborted();
+    f.calls.push(request);
+    const { command } = request;
+    if (command.kind === 'move') {
+      return {
+        outcome: 'completed', dispatch: 'sent', source: 'move-announcement',
+        cursorText: 'Show books button', speech: 'Show books button', cursorProgress: 'changed',
+      };
+    }
+    return {
+      outcome: 'observed', dispatch: 'sent', actionStatus: 'sent', source: 'action-sample',
+      ...(command.kind === 'rotor' ? { rotorOpen: command.action === 'open' } : { speech: 'List expanded' }),
+    };
+  };
+  await f.run();
+  assert.equal(f.opened.length, 1);
+  assert.deepEqual(f.calls, steps.map(({ commandId, command }) => ({ id: commandId, command })));
+  const [, move, activation, replay, opened, preview, dismissed] = f.messages;
+  assert.equal(move.receipt.cursorProgress, 'changed');
+  assert.equal(activation.receipt.speech, 'List expanded');
+  assert.deepEqual(replay, activation);
+  assert.equal(opened.receipt.rotorOpen, true);
+  assert.equal(preview.frame, jpeg.toString('base64'));
+  assert.equal(dismissed.receipt.rotorOpen, false);
+  assert.deepEqual(f.reports, [finished]);
+});
+
+test('a Windows lease cannot start a VoiceOver session', async () => {
+  const f = fixture(read);
+  Object.assign(f.lease, { reader: 'nvda', browser: 'chrome' });
+  await assert.rejects(f.run(), /Expected a VoiceOver Safari lease/);
+  assert.deepEqual(f.opened, []);
+  assert.deepEqual(f.messages, []);
+});
+
 test('captures only for a valid watch and never replays a frame with a receipt or after stop', async () => {
   const f = fixture(
     { action: 'wait' },

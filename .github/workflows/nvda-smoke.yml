@@ -40,7 +40,6 @@ jobs:
       - name: Check heading shortcut guards in Chrome
         run: node --test chrome-guards.mjs
       - name: Set up Guidepup and NVDA
-        working-directory: packages/voiceover-session
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           npm exec --offline -- guidepup setup --ci

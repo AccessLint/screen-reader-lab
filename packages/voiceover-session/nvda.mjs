@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { serve } from './serve.mjs';
+import { openConnection, serve } from './serve.mjs';
 
 export function parse(command) {
   if (command && Object.keys(command).length === 1 &&
@@ -131,7 +131,7 @@ export async function runSession(lease, stop, { reader, launch, desktop, pause =
       typeof lease.openTunnel !== 'function') {
     throw new Error('Expected an NVDA Chrome tunnel lease.');
   }
-  let tunnel;
+  let connection;
   let browser;
   let started = false;
   let failed = true;
@@ -140,12 +140,8 @@ export async function runSession(lease, stop, { reader, launch, desktop, pause =
   const interrupt = () => ended.abort();
   let idle;
   try {
-    const budget = Math.min(540000, lease.expiresAt - Date.now());
-    if (!Number.isSafeInteger(budget) || budget <= 0) throw new Error('Expired lease.');
-    const deadline = AbortSignal.any([stop, AbortSignal.timeout(budget), ended.signal]);
-    deadline.throwIfAborted();
-    tunnel = await lease.openTunnel(deadline);
-    const signal = AbortSignal.any([deadline, tunnel.signal]);
+    connection = await openConnection(lease, AbortSignal.any([stop, ended.signal]));
+    const { signal, tunnel } = connection;
     const startup = AbortSignal.any([signal, AbortSignal.timeout(70000)]);
     startup.throwIfAborted();
     const url = tunnel.url;
@@ -172,20 +168,20 @@ export async function runSession(lease, stop, { reader, launch, desktop, pause =
       await state(startup);
     });
     idle = setTimeout(interrupt, 300000);
-    await serve(lease, {
-      signal, pollSignal: signal, sessionSignal: signal, pause, parse,
+    const adapter = {
+      parse,
       features: { navigate: false, preview: false },
-      async execute(id, command) {
+      async run({ command }, { signal }) {
         idle.refresh();
-        const deadline = AbortSignal.any([signal, AbortSignal.timeout(12000)]);
-        return until(deadline, () => execute(reader, command, state, deadline));
+        return until(signal, () => execute(reader, command, state, signal));
       },
-    });
+    };
+    await serve(lease, adapter, connection, pause);
     failed = false;
   } finally {
     clearTimeout(idle);
     interrupt();
-    tunnel?.close();
+    connection?.tunnel?.close();
     desktop.close();
     if (browser) {
       try {

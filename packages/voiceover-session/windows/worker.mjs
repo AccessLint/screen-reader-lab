@@ -1,10 +1,11 @@
 import { claimNvdaSession } from '../api.mjs';
 import { runSession } from '../nvda.mjs';
+import { lifetimeMs } from '../serve.mjs';
 import { windowsSession } from './desktop.mjs';
 
 export function runnerBudget(env, now = Date.now()) {
   const startedAt = Number(env.JOB_STARTED_AT) * 1000;
-  const remaining = startedAt + 540000 - now;
+  const remaining = startedAt + lifetimeMs - now;
   if (
     env.GITHUB_ACTIONS !== 'true' ||
     env.RUNNER_ENVIRONMENT !== 'github-hosted' ||

@@ -135,7 +135,7 @@ async function claim(reader, env, signal, { send = fetch, pause = delay, connect
       continue;
     }
     const payload = await json(response);
-    const { token, url, expires_at, tunnel } = payload;
+    const { token, expires_at } = payload;
     if (
       !validToken(token) ||
       !Number.isSafeInteger(expires_at * 1000) ||
@@ -147,10 +147,13 @@ async function claim(reader, env, signal, { send = fetch, pause = delay, connect
     if (payload.reader !== undefined && payload.reader !== reader) {
       throw new Error('Unexpected screen reader.');
     }
-    if (reader === 'nvda' && (payload.reader !== reader || payload.browser !== 'chrome' ||
+    const browser = reader === 'nvda' ? 'chrome' : 'safari';
+    if (reader === 'nvda' && (payload.reader !== reader || payload.browser !== browser ||
         !payload.tunnel || 'url' in payload)) throw new Error('Expected an NVDA Chrome tunnel.');
+    if (payload.browser !== undefined && payload.browser !== browser) {
+      throw new Error('Unexpected browser.');
+    }
     const target = claimTarget(payload, id, connect);
-    if (reader === 'nvda') Object.assign(target, { reader, browser: payload.browser });
     if (target.url !== undefined) {
       target.approveDestination = async (url, signal, commandId) => {
         const response = await post('redirect', token, { url, commandId }, signal);
@@ -160,6 +163,8 @@ async function claim(reader, env, signal, { send = fetch, pause = delay, connect
       };
     }
     return {
+      reader,
+      browser,
       ...target,
       expiresAt: expires_at * 1000,
       async poll(message, signal) {
