@@ -1,0 +1,44 @@
+name: NVDA smoke
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/nvda-windows-smoke]
+
+permissions:
+  contents: read
+
+jobs:
+  nvda:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: tests/nvda
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check the disposable desktop
+        run: |
+          if (Get-Process nvda,chrome -ErrorAction SilentlyContinue) { throw 'Desktop already in use' }
+          Get-Culture
+          Get-WinUserLanguageList
+      - run: npm ci --ignore-scripts
+      - run: npm exec --offline -- guidepup setup --ci
+      - run: npm exec --offline -- guidepup install
+      - name: Read the fixture with NVDA and Chrome
+        run: node smoke.mjs
+      - name: Verify desktop cleanup
+        if: always()
+        run: |
+          for ($i = 0; $i -lt 20; $i++) {
+            if (!(Get-Process nvda,chrome -ErrorAction SilentlyContinue)) { exit 0 }
+            Start-Sleep -Milliseconds 500
+          }
+          throw 'NVDA or Chrome is still running'
