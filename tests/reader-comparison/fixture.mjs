@@ -1,7 +1,8 @@
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 
-const page = `<!doctype html>
+function render(announce) {
+  return `<!doctype html>
 <html lang="en">
   <meta charset="utf-8">
   <title>Order summary demo</title>
@@ -18,6 +19,7 @@ const page = `<!doctype html>
       button.textContent = panel.hidden ? 'Show details' : 'Hide details';
       report(panel.hidden ? 'closed' : 'opened');
       setTimeout(() => {
+        if (!${announce}) return report('silent');
         document.querySelector('[role=status]').textContent = panel.hidden ? 'Details closed' : 'Details opened';
         report('updated');
       }, 350);
@@ -27,13 +29,18 @@ const page = `<!doctype html>
     });
   </script>
 </html>`;
+}
 
-export async function fixture() {
+export async function fixture(announce) {
+  const page = render(announce);
   const events = [];
   const server = createServer((req, res) => {
     if (req.method === 'GET' && req.url === '/order/') {
       res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }).end(page);
-    } else if (req.method === 'POST' && /^\/order\/(opened|closed|focus|updated)$/.test(req.url)) {
+    } else if (
+      req.method === 'POST' &&
+      /^\/order\/(opened|closed|focus|updated|silent)$/.test(req.url)
+    ) {
       events.push(req.url.slice(7));
       res.writeHead(204).end();
     } else {

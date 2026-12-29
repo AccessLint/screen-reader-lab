@@ -4,7 +4,7 @@ import { createServer } from 'node:net';
 import { setTimeout as wait } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 
-export async function safari(url, test) {
+export async function safari(url, data, test) {
   const socket = createServer();
   await once(socket.listen(0, '127.0.0.1'), 'listening');
   const port = socket.address().port;
@@ -55,5 +55,6 @@ export async function safari(url, test) {
       child.kill();
       await exit;
     }
+    if (session) data.cleanup = 'verified';
   }
 }

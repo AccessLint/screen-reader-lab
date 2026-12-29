@@ -79,32 +79,26 @@ async function native(url, data) {
 }
 
 async function guideMac(url, data, reader) {
-  let completed = false;
-  try {
-    await safari(url, async (verify) => {
-      const sample = async () => reader.capture(async () => {}, { capture: 'initial' });
-      const state = await verify();
-      data.startFocus = state[1];
-      data.start = summarize((await sample()).itemText);
-      checkHeading(data.start);
-      await time(data, 'moveMs', () => reader.next({ capture: true, retries: 1 }));
-      data.moved = summarize(await reader.itemText());
-      data.moveSpeech = summarize(await reader.lastSpokenPhrase());
-      checkButton(data.moved);
-      const before = await sample();
-      checkButton(before.itemText);
-      data.before = summarize(before.spokenPhrase);
-      data.controlFocus = (await verify())[1];
-      await time(data, 'actMs', () => reader.act({ capture: true, retries: 1 }));
-      data.phrases = [summarize(await reader.lastSpokenPhrase())];
-      data.after = summarize(await reader.itemText());
-      data.readback = summarize((await sample()).itemText);
-      assert.equal((await verify())[2], 'Hide details');
-    });
-    completed = true;
-  } finally {
-    data.cleanup = completed ? 'verified' : 'unverified';
-  }
+  await safari(url, data, async (verify) => {
+    const sample = async () => reader.capture(async () => {}, { capture: 'initial' });
+    const state = await verify();
+    data.startFocus = state[1];
+    data.start = summarize((await sample()).itemText);
+    checkHeading(data.start);
+    await time(data, 'moveMs', () => reader.next({ capture: 'initial', retries: 1 }));
+    data.moved = summarize(await reader.itemText());
+    data.moveSpeech = summarize(await reader.lastSpokenPhrase());
+    checkButton(data.moved);
+    const before = await sample();
+    checkButton(before.itemText);
+    data.before = summarize(before.spokenPhrase);
+    data.controlFocus = (await verify())[1];
+    await time(data, 'actMs', () => reader.act({ capture: true, retries: 1 }));
+    data.phrases = [summarize(await reader.lastSpokenPhrase())];
+    data.after = summarize(await reader.itemText());
+    data.readback = summarize((await sample()).itemText);
+    assert.equal((await verify())[2], 'Hide details');
+  });
 }
 
 async function windows(url, data, reader) {
@@ -163,9 +157,10 @@ async function compare() {
     report({ readerStartedMs: now() - start });
   }
   try {
-    for (let trial = 1; trial <= 3; trial++) {
-      const page = await fixture();
-      const data = { trial };
+    for (let trial = 1; trial <= 4; trial++) {
+      const announce = trial !== 4;
+      const page = await fixture(announce);
+      const data = { trial, announce };
       try {
         await time(data, 'trialMs', () => test(page.url, data, reader));
       } catch (error) {
@@ -179,12 +174,14 @@ async function compare() {
       data.freshStatus =
         !opened.test(data.before ?? '') && Boolean(data.phrases?.some((p) => opened.test(p)));
       data.newLabel = changed(data.readback ?? '');
+      data.moveNamesControl = correct(data.moveSpeech ?? '');
       data.pass =
         !data.error &&
         data.activatedOnce &&
-        data.events.includes('updated') &&
+        data.events.includes(announce ? 'updated' : 'silent') &&
+        data.moveNamesControl &&
         data.newLabel &&
-        data.freshStatus &&
+        (announce ? data.freshStatus : data.phrases?.every((phrase) => !opened.test(phrase))) &&
         data.cleanup === 'verified';
       report(data);
       if (!data.pass) process.exitCode = 1;
