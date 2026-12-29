@@ -42,6 +42,6 @@ if (import.meta.main) {
   try {
     await main();
   } catch {
-    process.exitCode = 1;
+    process.exit(1);
   }
 }

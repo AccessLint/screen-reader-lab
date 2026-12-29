@@ -39,8 +39,12 @@ jobs:
       - run: npm ci --ignore-scripts --workspaces=false
       - name: Check heading shortcut guards in Chrome
         run: node --test chrome-guards.mjs
-      - run: npm exec --offline -- guidepup setup --ci
-      - run: npm exec --offline -- guidepup install nvda
+      - name: Set up Guidepup and NVDA
+        working-directory: packages/voiceover-session
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm exec --offline -- guidepup setup --ci
+          npm exec --offline -- guidepup install nvda
       - name: Read the fixture with NVDA and Chrome
         timeout-minutes: 3
         run: npm test --workspaces=false

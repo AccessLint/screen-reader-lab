@@ -1,0 +1,57 @@
+name: Guidepup VoiceOver session smoke
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/nvda-windows-smoke]
+    paths:
+      - '.github/workflows/guidepup-mac-smoke.yml'
+      - 'packages/voiceover-session/**'
+      - 'tests/guidepup/**'
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: xcode-27
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+        working-directory: packages/voiceover-session
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install locked automation and prepare Guidepup
+        run: |
+          npm ci --workspaces=false --ignore-scripts --no-audit --no-fund
+          npm exec --offline -- guidepup setup --ci
+          npm exec --offline -- guidepup install voiceover
+          /usr/bin/open -R "/System/Applications/Utilities/VoiceOver Utility.app"
+      - uses: ./
+        timeout-minutes: 2
+        with:
+          working-directory: packages/voiceover-session
+          preview: 'true'
+      - name: Build the Safari web item check
+        run: |
+          xcrun swiftc -swift-version 6 -parse-as-library ../voiceover/native/VoiceOverAppleEvents.swift \
+            ../voiceover/native/VoiceOverDesktop.swift GuidepupWebItem.swift -o guidepup-web-item
+      - name: Check VoiceOver speech, activation, rotor and live preview
+        timeout-minutes: 3
+        run: node ../../tests/guidepup/mac.mjs
+      - name: Confirm release
+        if: always()
+        run: |
+          node_modules/.bin/voiceover-diagnostics status | jq -e '.state == "free"'
+          for _ in {1..20}; do
+            if ! pgrep -x 'VoiceOver|safaridriver' >/dev/null; then exit 0; fi
+            sleep 0.5
+          done
+          exit 1

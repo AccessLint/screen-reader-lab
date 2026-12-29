@@ -61,6 +61,28 @@ async function jobIdentity(env, send, signal, reader) {
   return value;
 }
 
+function claimTarget(claim, sessionId, connect) {
+  if (Object.hasOwn(claim, 'tunnel') === Object.hasOwn(claim, 'url')) {
+    throw new Error('Expected exactly one session target.');
+  }
+  if (typeof claim.url === 'string') {
+    return { url: claim.url };
+  }
+  const { tunnel, token } = claim;
+  if (
+    !tunnel ||
+    Object.keys(tunnel).length !== 2 ||
+    typeof tunnel.id !== 'string' ||
+    !requestId.test(tunnel.id) ||
+    !validPath(tunnel.path)
+  ) {
+    throw new Error('Invalid session target.');
+  }
+  return {
+    openTunnel: (signal) => openTunnel(tunnel, { sessionId, token, signal, connect }),
+  };
+}
+
 export function claimSession(env, signal, options) {
   return claim('voiceover', env, signal, options);
 }
@@ -122,29 +144,19 @@ async function claim(reader, env, signal, { send = fetch, pause = delay, connect
       throw new Error('Invalid lease.');
     }
 
-    let target;
-    if (reader === 'nvda') {
-      if (payload.reader !== reader || payload.browser !== 'chrome' || 'url' in payload ||
-          !tunnel || Object.keys(tunnel).length !== 2 || typeof tunnel.id !== 'string' ||
-          !requestId.test(tunnel.id) || !validPath(tunnel.path)) {
-        throw new Error('Expected an NVDA Chrome tunnel.');
-      }
-      target = {
-        reader, browser: payload.browser,
-        openTunnel: (signal) => openTunnel(tunnel, { sessionId: id, token, signal, connect }),
-      };
-    } else {
-      if (payload.reader !== undefined && payload.reader !== reader) {
-        throw new Error('Unexpected screen reader.');
-      }
-      target = {
-        url,
-        async approveDestination(url, signal, commandId) {
-          const response = await post('redirect', token, { url, commandId }, signal);
-          if (response.status !== 204) {
-            throw new Error('Destination not approved.');
-          }
-        },
+    if (payload.reader !== undefined && payload.reader !== reader) {
+      throw new Error('Unexpected screen reader.');
+    }
+    if (reader === 'nvda' && (payload.reader !== reader || payload.browser !== 'chrome' ||
+        !payload.tunnel || 'url' in payload)) throw new Error('Expected an NVDA Chrome tunnel.');
+    const target = claimTarget(payload, id, connect);
+    if (reader === 'nvda') Object.assign(target, { reader, browser: payload.browser });
+    if (target.url !== undefined) {
+      target.approveDestination = async (url, signal, commandId) => {
+        const response = await post('redirect', token, { url, commandId }, signal);
+        if (response.status !== 204) {
+          throw new Error('Destination not approved.');
+        }
       };
     }
     return {

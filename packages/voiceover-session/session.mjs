@@ -1,6 +1,7 @@
 import { serve as serveCommands } from './serve.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { claimSession } from './api.mjs';
+import { guidepupSession, withDeadline } from './guidepup.mjs';
 import { captureFrame, hasPreviewAccess, validSafariWindow } from './preview.mjs';
 import { approvedPage, pageApproval } from './target.mjs';
 
@@ -90,11 +91,11 @@ async function execute(session, commandId, command, approval, signal) {
   const timeout = command.kind === 'navigate' ? 45_000 : 12_000;
   const deadline = AbortSignal.any([signal, session.signal, AbortSignal.timeout(timeout)]);
   const reply = await session.run({ id: commandId, command }, { signal: deadline });
-  return commandReceipt(reply, command, approval.hrefFor(commandId));
+  return commandReceipt(reply, command, approval?.hrefFor(commandId));
 }
 
-async function serve(lease, session, schema, approval, { signal, pollSignal, pause, previewAccess }) {
-  const navigate = session.capabilities.includes('navigate');
+async function serve(lease, session, schema, approval, { signal, pollSignal, pause, previewAccess, onError }) {
+  const navigate = Boolean(approval && session.capabilities.includes('navigate'));
   const features = { navigate, preview: previewAccess && typeof session.preview === 'function' };
   return serveCommands(lease, {
     signal, pollSignal, sessionSignal: session.signal, pause, features,
@@ -124,7 +125,10 @@ async function serve(lease, session, schema, approval, { signal, pollSignal, pau
       }
       return parsed.data;
     },
-    execute: (id, command) => execute(session, id, command, approval, signal),
+    execute: (id, command) => execute(session, id, command, approval, signal).catch((error) => {
+      onError?.(error);
+      throw error;
+    }),
   });
 }
 
@@ -139,8 +143,10 @@ function cleanupReceipt(value, opened) {
   return { status: verified ? 'verified' : 'unverified', browser, voiceover };
 }
 
-export async function runSession(lease, stop, { sdk, resolve, pause = delay } = {}) {
+export async function runSession(lease, stop, { sdk, reader, resolve, pause = delay, onError } = {}) {
+  let started = false;
   let session;
+  let tunnel;
   let cleanup = notLaunched;
   let failed = true;
   try {
@@ -148,41 +154,68 @@ export async function runSession(lease, stop, { sdk, resolve, pause = delay } = 
     if (budget <= 0) {
       throw new Error('Lease expired.');
     }
-    const signal = AbortSignal.any([stop, AbortSignal.timeout(budget)]);
-    const pollSignal = AbortSignal.any([stop, AbortSignal.timeout(budget + 5000)]);
+    const deadline = AbortSignal.any([stop, AbortSignal.timeout(budget)]);
+    deadline.throwIfAborted();
+    tunnel = await lease.openTunnel?.(deadline);
+    const signal = tunnel ? AbortSignal.any([deadline, tunnel.signal]) : deadline;
+    const pollSignal = tunnel ? signal : AbortSignal.any([stop, AbortSignal.timeout(budget + 5000)]);
     const startup = AbortSignal.any([signal, AbortSignal.timeout(80_000)]);
     startup.throwIfAborted();
-    sdk ??= await import('@accesslint/voiceover');
-    const url = await approvedPage(lease.url, resolve);
-    const approval = pageApproval(lease, resolve, url);
+    if (!sdk) {
+      if (process.platform !== 'darwin' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted' ||
+          process.env.GITHUB_ACTIONS !== 'true') throw new Error('Expected a disposable Mac.');
+      sdk = await import('@accesslint/voiceover');
+      reader = (await import('@guidepup/guidepup')).voiceOver;
+    }
+    const url = tunnel ? tunnel.url : await approvedPage(lease.url, resolve);
+    const approval = tunnel ? undefined : pageApproval(lease, resolve, url);
     const previewAccess = await hasPreviewAccess(sdk, startup);
     startup.throwIfAborted();
     cleanup = undefined;
+    if (reader) {
+      await reader.start({ restoreUserScreenReader: false, capture: 'initial' });
+      started = true;
+      startup.throwIfAborted();
+    }
     session = await sdk.openVoiceOver(url, {
       isolated: true,
-      navigation: { approve: approval.check },
+      navigation: approval ? { approve: approval.check } : 'exact-url',
       idleMs: 330_000,
       lifetimeMs,
       signal: startup,
     });
+    const target = await session.window({ signal: startup });
     if (
-      session.url !== approval.hrefFor() ||
-      !validSafariWindow(await session.window({ signal: startup }))
+      (tunnel && !tunnel.loaded) ||
+      session.url !== (approval ? approval.hrefFor() : url.href) ||
+      !validSafariWindow(target)
     ) {
       throw new Error('Unexpected VoiceOver target.');
     }
+    if (reader) session = guidepupSession(session, reader, { target, pause });
     await serve(lease, session, sdk.appleEventsCommandSchema, approval, {
       signal,
       pollSignal,
       pause,
       previewAccess,
+      onError,
     });
     failed = false;
   } catch (error) {
+    onError?.(error);
     cleanup ??= error?.cleanup;
   } finally {
+    tunnel?.close();
     if (session) {
       cleanup = await session.close().catch(() => undefined);
+    }
+    if (started) {
+      try {
+        await withDeadline(AbortSignal.timeout(8000), () => reader.stop());
+      } catch (error) {
+        onError?.(error);
+        cleanup = { ...cleanup, voiceover: 'unverified', status: 'unverified' };
+      }
     }
     cleanup = cleanupReceipt(cleanup, Boolean(session));
     failed ||= cleanup.status !== 'verified';
@@ -233,6 +266,6 @@ if (import.meta.main) {
     await main();
   } catch {
     console.error('Interactive session failed. Check the AccessLint session status.');
-    process.exitCode = 1;
+    process.exit(1);
   }
 }

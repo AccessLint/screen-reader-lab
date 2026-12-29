@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import WebSocket, { WebSocketServer } from 'ws';
-import { claimNvdaSession } from '../api.mjs';
+import { claimNvdaSession, claimSession } from '../api.mjs';
 
-export async function previewRelay(html) {
+export async function previewRelay(html, reader = 'nvda') {
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 });
   await once(server, 'listening');
   const token = randomUUID();
@@ -41,17 +41,18 @@ export async function previewRelay(html) {
         ACTIONS_ID_TOKEN_REQUEST_URL: 'https://test.actions.githubusercontent.com/identity',
         ACTIONS_ID_TOKEN_REQUEST_TOKEN: randomUUID(),
       };
-      const base = 'https://app.accesslint.com/api/v1/nvda_cloud_workers/' + sessionId + '/';
-      return claimNvdaSession(env, signal, {
+      const claim = reader === 'nvda' ? claimNvdaSession : claimSession;
+      const base = 'https://app.accesslint.com/api/v1/' + reader + '_cloud_workers/' + sessionId + '/';
+      return claim(env, signal, {
         async send(endpoint, options) {
           if (endpoint instanceof URL) {
-            assert.equal(endpoint.searchParams.get('audience'), 'https://app.accesslint.com/nvda-cloud');
+            assert.equal(endpoint.searchParams.get('audience'), 'https://app.accesslint.com/' + reader + '-cloud');
             return Response.json({ value: identity });
           }
           if (endpoint === base + 'claim') {
             assert.equal(options.headers.Authorization, 'Bearer ' + identity);
             return Response.json({
-              reader: 'nvda', browser: 'chrome', tunnel: target,
+              ...(reader === 'nvda' && { reader, browser: 'chrome' }), tunnel: target,
               token, expires_at: Math.floor(Date.now() / 1000) + 120,
             });
           }
