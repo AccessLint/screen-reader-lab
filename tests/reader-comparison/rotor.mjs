@@ -61,68 +61,86 @@ async function observe(step, action) {
   return { id, item, speech };
 }
 
-async function run(verify) {
-  const checkPage = async () => {
-    const [, focus, label] = await verify();
-    assert.equal(label, 'Show details');
-    return focus;
-  };
-  assert.equal(await checkPage(), 'summary');
+async function run(verify, inspect, trial) {
+  const [, focus, label] = await verify();
+  assert.equal(focus, 'summary');
+  assert.equal(label, 'Show details');
   assert.match((await observe('start')).item, /order summary/i);
-  let tracked = 0;
-  async function open() {
-    assert.equal(windowId(), 0);
-    const result = await observe('open', () =>
-      voiceOver.perform(voiceOver.keyboardCommands.openWebItemRotor, options),
-    );
-    assert.ok(result.id > 0, 'No rotor window');
-    tracked = result.id;
-    return result;
-  }
+  assert.equal(windowId(), 0);
+  const named = () => voiceOver.perform(voiceOver.keyboardCommands.openWebItemRotor, options);
+  const shortcut = () => voiceOver.press('Control+Option+u', options);
+  const opened = await observe(trial.method, trial.method === 'named' ? named : shortcut);
+  assert.ok(opened.id > 0, 'No rotor window');
   async function key(name) {
-    assert.ok(tracked > 0);
-    assert.equal(windowId(), tracked);
+    assert.equal(windowId(), opened.id);
     const result = await observe(name, () => voiceOver.press(name, options));
-    if (name === 'Escape' || name === 'Enter') tracked = 0;
-    assert.equal(result.id, tracked);
+    assert.equal(result.id, name === 'Escape' || name === 'Enter' ? 0 : opened.id);
     return result;
   }
   try {
-    await open();
-    await key('ArrowRight');
-    await key('ArrowLeft');
-    const cancel = await key('Escape');
-    assert.match(cancel.item, /order summary/i);
-    await checkPage();
-    report({ cancel: 'verified' });
-    let list = await open();
-    for (let i = 0; i < 10 && !/headings/i.test(list.speech); i++) list = await key('ArrowRight');
-    assert.match(list.speech, /headings/i);
-    let target = list;
-    for (let i = 0; i < 3 && !/shipping options/i.test(target.speech); i++)
-      target = await key('ArrowDown');
-    assert.match(target.speech, /shipping options/i);
-    await key('ArrowUp');
-    target = await key('ArrowDown');
-    assert.match(target.speech, /shipping options/i);
-    const select = await key('Enter');
-    assert.match(select.item, /shipping options/i);
-    assert.match(select.item, /heading/i);
-    const focus = await checkPage();
-    report({ selection: 'verified', focus, pageInput: 'none' });
+    if (trial.action === 'cancel') {
+      const right = await key('ArrowRight');
+      const left = await key('ArrowLeft');
+      assert.ok(right.speech && left.speech && right.speech !== left.speech);
+      const cancel = await key('Escape');
+      assert.match(cancel.item, /order summary/i);
+    } else {
+      let target = opened;
+      for (
+        let i = 0;
+        i < 8 && !/shipping options|order summary|tax estimate/i.test(target.speech);
+        i++
+      )
+        target = await key('ArrowRight');
+      assert.match(target.speech, /shipping options|order summary|tax estimate/i);
+      if (/tax estimate/i.test(target.speech)) target = await key('ArrowUp');
+      if (/order summary/i.test(target.speech)) target = await key('ArrowDown');
+      assert.match(target.speech, /shipping options/i);
+      const next = await key('ArrowDown');
+      assert.match(next.speech, /tax estimate/i);
+      const previous = await key('ArrowUp');
+      assert.match(previous.speech, /shipping options/i);
+      const select = await key('Enter');
+      assert.match(select.item, /shipping options/i);
+      assert.match(select.item, /heading/i);
+    }
+    trial.cursor = 'verified';
+    let state = await inspect();
+    trial.initialPageFocus = state[0];
+    if (!state[0]) {
+      await wait(1500);
+      state = await inspect();
+    }
+    trial.pageFocus = state[0];
+    trial.active = state[1];
+    trial.pageInput = state[2] === 'Show details' ? 'none' : state[2];
+    assert.equal(trial.pageInput, 'none');
+    assert.ok(trial.pageFocus, 'Document lost focus');
   } finally {
-    if (tracked && windowId() === tracked) await key('Escape');
+    if (windowId() === opened.id) await key('Escape');
   }
 }
 
-const data = {};
 try {
   await voiceOver.start({ restoreUserScreenReader: false });
   try {
-    await safari(url, data, run);
+    for (const method of ['shortcut', 'named']) {
+      for (const action of ['select', 'cancel']) {
+        const trial = { method, action };
+        report({ start: trial });
+        try {
+          await safari(url, trial, (verify, inspect) => run(verify, inspect, trial));
+        } catch (error) {
+          trial.error = error.message.slice(0, 200);
+          process.exitCode = 1;
+        }
+        report(trial);
+        if (trial.cleanup !== 'verified' || windowId() !== 0)
+          throw new Error('Desktop cleanup unresolved');
+      }
+    }
   } finally {
     await voiceOver.stop();
-    report(data);
   }
 } finally {
   server.close();

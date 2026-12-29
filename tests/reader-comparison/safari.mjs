@@ -37,17 +37,21 @@ export async function safari(url, data, test) {
     session = '/session/' + encodeURIComponent(created.sessionId);
     await request('POST', session + '/url', { url });
     await wait(1200);
-    const verify = async () => {
+    const inspect = async () => {
       assert.equal(await request('GET', session + '/url'), url);
       const state = await request('POST', session + '/execute/sync', {
         script:
           'return [document.hasFocus(),document.activeElement.id,document.querySelector("button").textContent]',
         args: [],
       });
+      return state;
+    };
+    const verify = async () => {
+      const state = await inspect();
       assert.equal(state[0], true);
       return state;
     };
-    await test(verify);
+    await test(verify, inspect);
   } finally {
     try {
       if (session) await request('DELETE', session);
