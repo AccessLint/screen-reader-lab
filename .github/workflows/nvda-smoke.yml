@@ -15,7 +15,7 @@ jobs:
     defaults:
       run:
         shell: pwsh
-        working-directory: tests/nvda
+        working-directory: packages/voiceover-session/windows
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -26,7 +26,8 @@ jobs:
           package-manager-cache: false
       - name: Check the disposable desktop
         run: |
-          if (Get-Process nvda,chrome -ErrorAction SilentlyContinue) { throw 'Desktop already in use' }
+          pwsh -NoProfile -NonInteractive -File desktop.ps1 -Mode empty
+          if ($LASTEXITCODE -ne 0) { throw 'Desktop already in use' }
           Get-Culture
           Get-WinUserLanguageList
       - name: Install the tunnel client dependencies
@@ -35,17 +36,14 @@ jobs:
       - name: Check session isolation and cleanup failures
         working-directory: packages/voiceover-session
         run: node --test test/nvda.test.mjs
-      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts --workspaces=false
+      - name: Check heading shortcut guards in Chrome
+        run: node --test chrome-guards.mjs
       - run: npm exec --offline -- guidepup setup --ci
-      - run: npm exec --offline -- guidepup install
+      - run: npm exec --offline -- guidepup install nvda
       - name: Read the fixture with NVDA and Chrome
         timeout-minutes: 3
-        run: npm test
+        run: npm test --workspaces=false
       - name: Verify desktop cleanup
         if: always()
-        run: |
-          for ($i = 0; $i -lt 20; $i++) {
-            if (!(Get-Process nvda,chrome -ErrorAction SilentlyContinue)) { exit 0 }
-            Start-Sleep -Milliseconds 500
-          }
-          throw 'NVDA or Chrome is still running'
+        run: pwsh -NoProfile -NonInteractive -File desktop.ps1 -Mode cleanup

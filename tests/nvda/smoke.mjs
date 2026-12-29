@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { nvda } from '@guidepup/guidepup';
-import { chromium } from 'playwright-core';
+import { windowsSession } from '../../packages/voiceover-session/windows/desktop.mjs';
 import { runSession } from '../../packages/voiceover-session/nvda.mjs';
 import { previewRelay } from '../../packages/voiceover-session/test/preview-relay.mjs';
 
@@ -59,12 +58,11 @@ const worker = {
 try {
   const signal = AbortSignal.timeout(120000);
   const lease = await relay.claim(signal, worker);
+  const session = await windowsSession();
   await runSession(lease, signal, {
-    reader: nvda,
+    ...session,
     async launch() {
-      browser = await chromium.launch({
-        channel: 'chrome', headless: false, args: ['--force-renderer-accessibility'],
-      });
+      browser = await session.launch();
       console.log('Chrome', browser.version());
       return browser;
     },

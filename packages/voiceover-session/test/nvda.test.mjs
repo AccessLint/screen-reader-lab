@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { claimNvdaSession, claimSession } from '../api.mjs';
 import { parse, runSession } from '../nvda.mjs';
+import { runnerBudget } from '../windows/worker.mjs';
 import { previewRelay } from './preview-relay.mjs';
 
 test('rejects mixed targets, other readers and invalid tunnel paths before connecting', async () => {
@@ -24,7 +25,7 @@ test('rejects mixed targets, other readers and invalid tunnel paths before conne
     { url: 'https://example.org' }, { tunnel: { ...payload.tunnel, path: '//other' } },
     { tunnel: undefined }, { tunnel: { ...payload.tunnel, id: 'bad' } },
   ]) {
-    await assert.rejects(attempt(claimNvdaSession, change), /Expected an NVDA/);
+    await assert.rejects(attempt(claimNvdaSession, change), /Expected an NVDA|Unexpected screen reader|Invalid session target/);
   }
   await assert.rejects(attempt(claimSession, {}), /Unexpected screen reader/);
 });
@@ -56,21 +57,50 @@ test('claim, relay, poll and finish use a single scoped session', async (t) => {
   assert.deepEqual(finished, { failed: false });
 });
 
-for (const failure of ['lost focus', 'disconnected', 'cleanup', 'conflicting retry', 'silent']) {
+test('the interactive workflow requires an original bot dispatch on the pinned Windows runner', () => {
+  const now = Date.now();
+  const startedAt = Math.floor(now / 1000) - 15;
+  const env = {
+    GITHUB_ACTIONS: 'true', RUNNER_ENVIRONMENT: 'github-hosted', RUNNER_OS: 'Windows', RUNNER_ARCH: 'X64',
+    GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_ACTOR: 'screen-reader-lab[bot]', GITHUB_RUN_ATTEMPT: '1',
+    WORKFLOW_REPOSITORY: 'AccessLint/screen-reader-lab', WORKFLOW_SHA: 'b'.repeat(40), JOB_STARTED_AT: String(startedAt),
+  };
+  assert.equal(runnerBudget(env, now), startedAt * 1000 + 540000 - now);
+  for (const overrides of [
+    { GITHUB_ACTIONS: 'false' }, { GITHUB_EVENT_NAME: 'push' }, { GITHUB_RUN_ATTEMPT: '2' },
+    { GITHUB_ACTOR: 'human' }, { RUNNER_ENVIRONMENT: 'self-hosted' }, { RUNNER_OS: 'macOS' },
+    { RUNNER_ARCH: 'ARM64' }, { WORKFLOW_REPOSITORY: 'user/repo' }, { WORKFLOW_SHA: 'main' },
+    { JOB_STARTED_AT: '0' }, { JOB_STARTED_AT: String(startedAt + 100) },
+  ]) assert.throws(() => runnerBudget({ ...env, ...overrides }, now), /Unsupported/);
+});
+
+for (const failure of [
+  'lost focus', 'disconnected', 'cleanup', 'conflicting retry', 'silent',
+  'wrong window', 'process left', 'cancelled input', 'wrong location',
+]) {
   test('session handles ' + failure, async () => {
     const stop = new AbortController();
     const cable = new AbortController();
     const calls = [];
     let result;
+    let checks = 0;
+    let receiptReturned = false;
     const url = new URL('http://127.0.0.1:1234/demo');
     const page = {
-      once() {}, on() {}, context: () => ({ on() {}, route() {}, pages: () => [page] }),
-      goto: async () => ({ ok: () => true }), bringToFront() {}, url: () => url.href,
+      once() {}, on() {}, addInitScript() {}, context: () => ({ on() {}, route() {}, pages: () => [page] }),
+      goto: async () => ({ ok: () => true }), bringToFront() {}, url: () => failure === 'wrong location' && checks > 3 ? 'about:blank' : url.href,
       evaluate: async () => ({ focused: failure !== 'lost focus', heading: true, focus: '' }),
     };
     const reader = {
       start() {}, stop() { calls.push('stop'); }, clearSpokenPhraseLog() {},
-      press(key) { calls.push(key); }, spokenPhraseLog: () => [],
+      press(key) {
+        calls.push(key);
+        if (failure === 'cancelled input' && key === 'Tab') {
+          stop.abort();
+          return new Promise(() => {});
+        }
+      },
+      spokenPhraseLog: () => failure === 'wrong location' ? ['Private text'] : [],
     };
     const lease = {
       reader: 'nvda', browser: 'chrome', expiresAt: Date.now() + 5000,
@@ -78,6 +108,11 @@ for (const failure of ['lost focus', 'disconnected', 'cleanup', 'conflicting ret
       async poll({ receipt }) {
         if (failure === 'disconnected') cable.abort();
         if (receipt) {
+          receiptReturned = true;
+          if (failure === 'wrong location' || failure === 'wrong window') {
+            assert.deepEqual(receipt, { outcome: 'interrupted', dispatch: 'unknown' });
+            return { action: 'close' };
+          }
           assert.equal(receipt.speech, null);
           assert.equal(receipt.outcome, 'completed');
           if (failure !== 'conflicting retry') return { action: 'close' };
@@ -88,6 +123,16 @@ for (const failure of ['lost focus', 'disconnected', 'cleanup', 'conflicting ret
     };
     const run = runSession(lease, stop.signal, {
       reader, pause: async () => {},
+      desktop: {
+        attach() {}, close() {},
+        check() {
+          checks++;
+          if (failure === 'wrong window' && checks === 3) throw new Error('Wrong process');
+        },
+        verifyEmpty(mode) {
+          if (mode === 'cleanup' && failure === 'process left') throw new Error('Desktop busy');
+        },
+      },
       launch: async () => ({
         once() {}, newPage: async () => page, isConnected: () => failure === 'cleanup',
         close() { calls.push('close'); },
@@ -96,9 +141,10 @@ for (const failure of ['lost focus', 'disconnected', 'cleanup', 'conflicting ret
     if (failure === 'silent') await run;
     else await assert.rejects(run);
     assert.equal(result.failed, failure !== 'silent');
-    assert.equal(result.cleanup.status, failure === 'cleanup' ? 'unverified' : 'verified');
+    assert.equal(result.cleanup.status, ['cleanup', 'process left'].includes(failure) ? 'unverified' : 'verified');
     assert.deepEqual(calls.slice(-2), ['close', 'stop']);
-    assert.equal(calls.includes('Tab'), !['lost focus', 'disconnected'].includes(failure));
+    assert.equal(calls.includes('Tab'), !['lost focus', 'disconnected', 'wrong window'].includes(failure));
     assert.ok(cable.signal.aborted);
+    if (['wrong location', 'wrong window'].includes(failure)) assert.ok(receiptReturned);
   });
 }
