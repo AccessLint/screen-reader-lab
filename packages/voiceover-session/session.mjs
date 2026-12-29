@@ -1,3 +1,4 @@
+import { serve as serveCommands } from './serve.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { claimSession } from './api.mjs';
 import { captureFrame, hasPreviewAccess, validSafariWindow } from './preview.mjs';
@@ -93,31 +94,15 @@ async function execute(session, commandId, command, approval, signal) {
 }
 
 async function serve(lease, session, schema, approval, { signal, pollSignal, pause, previewAccess }) {
-  const receipts = new Map();
   const navigate = session.capabilities.includes('navigate');
-  let preview = previewAccess && typeof session.preview === 'function';
-  let message = { ready: true };
-  for (;;) {
-    pollSignal.throwIfAborted();
-    if (session.signal.aborted && !message.receipt) {
-      throw new Error('Safari session ended.');
-    }
-    const next = await lease.poll({ ...message, navigate, preview }, pollSignal);
-    pollSignal.throwIfAborted();
-    if (message.receipt?.outcome === 'interrupted') {
-      throw new Error('VoiceOver interrupted.');
-    }
-    session.signal.throwIfAborted();
-    if (next.action === 'close' || Date.now() >= lease.expiresAt) {
-      return;
-    }
-    if (next.action === 'wait') {
-      const started = performance.now();
-      message = { ready: true };
+  const features = { navigate, preview: previewAccess && typeof session.preview === 'function' };
+  return serveCommands(lease, {
+    signal, pollSignal, sessionSignal: session.signal, pause, features,
+    async onWait(next, message) {
       if (typeof next.watch === 'string' && /^[a-f0-9]{32}$/.test(next.watch)) {
-        const { frame, lostAccess } = preview ? await captureFrame(session, signal) : {};
+        const { frame, lostAccess } = features.preview ? await captureFrame(session, signal) : {};
         if (lostAccess) {
-          preview = false;
+          features.preview = false;
         }
         message.watch = next.watch;
         if (frame) {
@@ -126,57 +111,21 @@ async function serve(lease, session, schema, approval, { signal, pollSignal, pau
           message.previewUnavailable = true;
         }
       }
-      const remaining = 1000 - (performance.now() - started);
-      if (remaining > 0) {
-        await pause(remaining, undefined, { signal: pollSignal });
+    },
+    parse(command) {
+      const parsed = schema.safeParse(command);
+      if (
+        !parsed.success ||
+        !['read', 'move', 'rotor', 'act', 'navigate'].includes(parsed.data.kind) ||
+        (parsed.data.kind === 'navigate' && !navigate) ||
+        (parsed.data.kind === 'act' && parsed.data.action !== 'vo-activate')
+      ) {
+        throw new Error('Unsupported VoiceOver command.');
       }
-      if (signal.aborted) {
-        message = { ready: true };
-      }
-      continue;
-    }
-
-    const { commandId, command } = next;
-    if (
-      next.action !== 'command' ||
-      typeof commandId !== 'string' ||
-      !commandId.trim() ||
-      Buffer.byteLength(commandId) > 256 ||
-      /\p{Cc}/u.test(commandId)
-    ) {
-      throw new Error('Invalid worker instruction.');
-    }
-    const parsed = schema.safeParse(command);
-    if (
-      !parsed.success ||
-      !['read', 'move', 'rotor', 'act', 'navigate'].includes(parsed.data.kind) ||
-      (parsed.data.kind === 'navigate' && !navigate) ||
-      (parsed.data.kind === 'act' && parsed.data.action !== 'vo-activate')
-    ) {
-      throw new Error('Unsupported VoiceOver command.');
-    }
-
-    const key = JSON.stringify(parsed.data);
-    const previous = receipts.get(commandId);
-    if (previous) {
-      if (previous.key !== key) {
-        throw new Error('Conflicting command ID.');
-      }
-      message = previous.message;
-      continue;
-    }
-    if (receipts.size >= 256) {
-      throw new Error('Command limit reached.');
-    }
-
-    signal.throwIfAborted();
-    session.signal.throwIfAborted();
-    const receipt = await execute(session, commandId, parsed.data, approval, signal).catch(
-      () => interrupted,
-    );
-    message = { ready: true, commandId, receipt };
-    receipts.set(commandId, { key, message });
-  }
+      return parsed.data;
+    },
+    execute: (id, command) => execute(session, id, command, approval, signal),
+  });
 }
 
 function cleanupReceipt(value, opened) {

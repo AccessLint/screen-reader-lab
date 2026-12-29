@@ -29,6 +29,9 @@ jobs:
           if (Get-Process nvda,chrome -ErrorAction SilentlyContinue) { throw 'Desktop already in use' }
           Get-Culture
           Get-WinUserLanguageList
+      - name: Install the tunnel client dependencies
+        working-directory: packages/voiceover-session
+        run: npm ci --ignore-scripts --workspaces=false
       - run: npm ci --ignore-scripts
       - run: npm exec --offline -- guidepup setup --ci
       - run: npm exec --offline -- guidepup install
