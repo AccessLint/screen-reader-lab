@@ -15,22 +15,17 @@ async function moveHeading(page, direction) {
   return nvda.previousHeading();
 }
 
-async function check(page, command, expected, focus) {
+async function check(page, command, expected, expectedFocus) {
   assert.equal(page.url(), fixture);
   assert.ok(await page.evaluate(() => document.hasFocus()));
   await nvda.clearSpokenPhraseLog();
   await command();
-  for (let attempt = 0; attempt < 40; attempt++) {
-    const speech = (await nvda.spokenPhraseLog()).join(" ").replace(/\s+/g, " ");
-    if (expected.test(speech)) {
-      assert.ok(await page.evaluate(() => document.hasFocus()));
-      if (focus) assert.equal(await page.evaluate(() => document.activeElement.id), focus);
-      console.log(JSON.stringify({ speech, focus }));
-      return;
-    }
-    await delay(100);
-  }
-  assert.fail(`Expected ${expected}, heard ${JSON.stringify(await nvda.spokenPhraseLog())}`);
+  const speech = (await nvda.spokenPhraseLog()).join(" ").replace(/\s+/g, " ").trim();
+  assert.match(speech, expected);
+  assert.ok(await page.evaluate(() => document.hasFocus()));
+  const focus = await page.evaluate(() => document.activeElement.id);
+  if (expectedFocus) assert.equal(focus, expectedFocus);
+  console.log(JSON.stringify({ speech, focus }));
 }
 
 assert.equal(process.platform, "win32");
@@ -60,7 +55,7 @@ try {
       "finished"
     );
     assert.equal(await page.locator("#finished").isChecked(), false);
-    await check(page, () => nvda.press("Space"), /^(?:.*?, )?checked$/i, "finished");
+    await check(page, () => nvda.press("Space"), /^checked$/i, "finished");
     assert.equal(await page.locator("#finished").isChecked(), true);
     await check(page, () => nvda.press("Tab"), /Name, edit, blank/i, "name");
     await assert.rejects(moveHeading(page, "next"), /Heading shortcut blocked/);
