@@ -1,0 +1,91 @@
+name: Compare native and Guidepup screen readers
+
+on:
+  push:
+    branches: [codex/compare-screen-readers-ymtalgoa]
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, xcode-27]
+        engine: [native, guidepup]
+        include:
+          - os: windows-2025
+            engine: nvda
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.engine }} on ${{ matrix.os }}
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: tests/reader-comparison
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install locked dependencies
+        id: deps
+        run: npm ci --workspaces=false --ignore-scripts --no-audit --no-fund
+      - name: Check Windows desktop
+        shell: pwsh
+        if: runner.os == 'Windows'
+        run: |
+          if (Get-Process nvda,chrome -ErrorAction SilentlyContinue) { throw 'Desktop in use' }
+      - name: Check Apple desktop
+        if: runner.os == 'macOS'
+        run: |
+          sw_vers
+          /usr/bin/safaridriver --version
+          [[ $(uname -m) == arm64 ]]
+          launchctl print "gui/$(id -u)" >/dev/null
+          /usr/bin/open -R "/System/Applications/Utilities/VoiceOver Utility.app"
+      - name: Set up native VoiceOver
+        if: matrix.engine == 'native'
+        timeout-minutes: 2
+        uses: ./
+        with:
+          working-directory: tests/reader-comparison
+          preview: 'false'
+      - name: Set up Guidepup
+        if: matrix.engine != 'native'
+        timeout-minutes: 3
+        run: |
+          npm exec --offline -- guidepup setup --ci
+          npm exec --offline -- guidepup install
+      - name: Enable Safari WebDriver
+        if: matrix.engine == 'guidepup'
+        run: sudo -n /usr/bin/safaridriver --enable
+      - name: Compare navigation, action and speech
+        timeout-minutes: 4
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: node compare.mjs
+      - name: Check native desktop release
+        if: always() && matrix.engine == 'native' && steps.deps.outcome == 'success'
+        run: node_modules/.bin/voiceover-diagnostics status | jq -e '.state == "free"'
+      - name: Check Guidepup desktop release
+        if: always() && matrix.engine == 'guidepup'
+        run: |
+          for _ in {1..20}; do
+            if ! pgrep -x 'VoiceOver|safaridriver' >/dev/null; then exit 0; fi
+            sleep 0.5
+          done
+          pgrep -xl 'VoiceOver|safaridriver'
+          exit 1
+      - name: Check Windows desktop release
+        shell: pwsh
+        if: always() && runner.os == 'Windows'
+        run: |
+          for ($i = 0; $i -lt 20; $i++) {
+            if (!(Get-Process nvda,chrome -ErrorAction SilentlyContinue)) { exit 0 }
+            Start-Sleep -Milliseconds 500
+          }
+          throw 'Windows desktop still in use'
