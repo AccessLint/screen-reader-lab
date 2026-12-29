@@ -17,7 +17,7 @@ export async function safari(url, data, test) {
   async function request(method, path, body) {
     const res = await fetch(endpoint + path, {
       method,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Connection: 'close' },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(35000),
       redirect: 'error',

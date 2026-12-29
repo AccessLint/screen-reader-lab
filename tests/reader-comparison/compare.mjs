@@ -47,7 +47,11 @@ async function native(url, data) {
         };
         assert.equal(current.url, url);
         data.start = summarize((await send('start', { kind: 'read' })).cursorText);
-        checkHeading(data.start);
+        if (!data.start) {
+          await wait(500);
+          data.secondRead = summarize((await send('second-read', { kind: 'read' })).cursorText);
+        }
+        checkHeading(data.start || data.secondRead);
         const move = await time(data, 'moveMs', () =>
           send('next', { kind: 'move', direction: 'forward' }),
         );
@@ -84,18 +88,42 @@ async function guideMac(url, data, reader) {
     const state = await verify();
     data.startFocus = state[1];
     data.start = summarize((await sample()).itemText);
-    checkHeading(data.start);
+    if (!data.start) {
+      await wait(500);
+      data.secondRead = summarize((await sample()).itemText);
+    }
+    checkHeading(data.start || data.secondRead);
     await time(data, 'moveMs', () => reader.next({ capture: 'initial', retries: 1 }));
     data.moved = summarize(await reader.itemText());
     data.moveSpeech = summarize(await reader.lastSpokenPhrase());
     checkButton(data.moved);
     const before = await sample();
     checkButton(before.itemText);
-    data.before = summarize(before.spokenPhrase);
+    data.preSample = summarize(before.spokenPhrase);
+    data.before = data.preSample || data.moveSpeech;
     data.controlFocus = (await verify())[1];
-    await time(data, 'actMs', () => reader.act({ capture: true, retries: 1 }));
-    data.phrases = [summarize(await reader.lastSpokenPhrase())];
-    data.after = summarize(await reader.itemText());
+    assert.equal(data.controlFocus, 'details');
+    await time(data, 'actMs', async () => {
+      const start = now();
+      await reader.act({ capture: 'initial', retries: 1 });
+      const phrases = new Set();
+      const observe = (phrase) => {
+        const text = summarize(phrase);
+        if (!text) return;
+        phrases.add(text);
+        if (opened.test(text)) data.firstStatusMs ??= now() - start;
+      };
+      observe(await reader.lastSpokenPhrase());
+      data.after = summarize(await reader.itemText());
+      data.samples = 1;
+      while (now() - start < 1500) {
+        await wait(Math.min(100, 1500 - (now() - start)));
+        const sampled = await sample();
+        observe(sampled.spokenPhrase);
+        data.samples++;
+      }
+      data.phrases = [...phrases];
+    });
     data.readback = summarize((await sample()).itemText);
     assert.equal((await verify())[2], 'Hide details');
   });
@@ -165,6 +193,7 @@ async function compare() {
         await time(data, 'trialMs', () => test(page.url, data, reader));
       } catch (error) {
         data.error = summarize(error.message);
+        data.cause = error.cause?.code;
       } finally {
         await page.close();
       }
