@@ -1,11 +1,10 @@
-import { setTimeout as delay } from 'node:timers/promises';
+import { lifetimeMs, openConnection, serve } from './serve.mjs';
 import { claimSession } from './api.mjs';
 import { captureFrame, hasPreviewAccess, validSafariWindow } from './preview.mjs';
 import { approvedPage, pageApproval } from './target.mjs';
 
 const interrupted = { outcome: 'interrupted', dispatch: 'unknown' };
 const notLaunched = { status: 'verified', browser: 'not-launched', voiceover: 'unchanged' };
-const lifetimeMs = 540_000;
 const rotorBlockReasons = [
   'Move to an item on the web page first.',
   'Dismiss the existing menu first.',
@@ -85,39 +84,17 @@ function commandReceipt(reply, command, approvedUrl) {
   };
 }
 
-async function execute(session, commandId, command, approval, signal) {
-  const timeout = command.kind === 'navigate' ? 45_000 : 12_000;
-  const deadline = AbortSignal.any([signal, session.signal, AbortSignal.timeout(timeout)]);
-  const reply = await session.run({ id: commandId, command }, { signal: deadline });
-  return commandReceipt(reply, command, approval.hrefFor(commandId));
-}
-
-async function serve(lease, session, schema, approval, { signal, pollSignal, pause, previewAccess }) {
-  const receipts = new Map();
-  const navigate = session.capabilities.includes('navigate');
-  let preview = previewAccess && typeof session.preview === 'function';
-  let message = { ready: true };
-  for (;;) {
-    pollSignal.throwIfAborted();
-    if (session.signal.aborted && !message.receipt) {
-      throw new Error('Safari session ended.');
-    }
-    const next = await lease.poll({ ...message, navigate, preview }, pollSignal);
-    pollSignal.throwIfAborted();
-    if (message.receipt?.outcome === 'interrupted') {
-      throw new Error('VoiceOver interrupted.');
-    }
-    session.signal.throwIfAborted();
-    if (next.action === 'close' || Date.now() >= lease.expiresAt) {
-      return;
-    }
-    if (next.action === 'wait') {
-      const started = performance.now();
-      message = { ready: true };
+function voiceOverAdapter(session, schema, approval, previewAccess) {
+  const navigate = Boolean(approval && session.capabilities.includes('navigate'));
+  const features = { navigate, preview: previewAccess && typeof session.preview === 'function' };
+  return {
+    signal: session.signal,
+    features,
+    async onWait(next, message, signal) {
       if (typeof next.watch === 'string' && /^[a-f0-9]{32}$/.test(next.watch)) {
-        const { frame, lostAccess } = preview ? await captureFrame(session, signal) : {};
+        const { frame, lostAccess } = features.preview ? await captureFrame(session, signal) : {};
         if (lostAccess) {
-          preview = false;
+          features.preview = false;
         }
         message.watch = next.watch;
         if (frame) {
@@ -126,57 +103,24 @@ async function serve(lease, session, schema, approval, { signal, pollSignal, pau
           message.previewUnavailable = true;
         }
       }
-      const remaining = 1000 - (performance.now() - started);
-      if (remaining > 0) {
-        await pause(remaining, undefined, { signal: pollSignal });
+    },
+    parse(command) {
+      const parsed = schema.safeParse(command);
+      if (
+        !parsed.success ||
+        !['read', 'move', 'rotor', 'act', 'navigate'].includes(parsed.data.kind) ||
+        (parsed.data.kind === 'navigate' && !navigate) ||
+        (parsed.data.kind === 'act' && parsed.data.action !== 'vo-activate')
+      ) {
+        throw new Error('Unsupported VoiceOver command.');
       }
-      if (signal.aborted) {
-        message = { ready: true };
-      }
-      continue;
-    }
-
-    const { commandId, command } = next;
-    if (
-      next.action !== 'command' ||
-      typeof commandId !== 'string' ||
-      !commandId.trim() ||
-      Buffer.byteLength(commandId) > 256 ||
-      /\p{Cc}/u.test(commandId)
-    ) {
-      throw new Error('Invalid worker instruction.');
-    }
-    const parsed = schema.safeParse(command);
-    if (
-      !parsed.success ||
-      !['read', 'move', 'rotor', 'act', 'navigate'].includes(parsed.data.kind) ||
-      (parsed.data.kind === 'navigate' && !navigate) ||
-      (parsed.data.kind === 'act' && parsed.data.action !== 'vo-activate')
-    ) {
-      throw new Error('Unsupported VoiceOver command.');
-    }
-
-    const key = JSON.stringify(parsed.data);
-    const previous = receipts.get(commandId);
-    if (previous) {
-      if (previous.key !== key) {
-        throw new Error('Conflicting command ID.');
-      }
-      message = previous.message;
-      continue;
-    }
-    if (receipts.size >= 256) {
-      throw new Error('Command limit reached.');
-    }
-
-    signal.throwIfAborted();
-    session.signal.throwIfAborted();
-    const receipt = await execute(session, commandId, parsed.data, approval, signal).catch(
-      () => interrupted,
-    );
-    message = { ready: true, commandId, receipt };
-    receipts.set(commandId, { key, message });
-  }
+      return parsed.data;
+    },
+    async run(request, options) {
+      const reply = await session.run(request, options);
+      return commandReceipt(reply, request.command, approval?.hrefFor(request.id));
+    },
+  };
 }
 
 function cleanupReceipt(value, opened) {
@@ -190,48 +134,52 @@ function cleanupReceipt(value, opened) {
   return { status: verified ? 'verified' : 'unverified', browser, voiceover };
 }
 
-export async function runSession(lease, stop, { sdk, resolve, pause = delay } = {}) {
+export async function runSession(lease, stop, { sdk, resolve, pause } = {}) {
+  if ((lease.reader !== undefined && lease.reader !== 'voiceover') ||
+      (lease.browser !== undefined && lease.browser !== 'safari')) {
+    throw new Error('Expected a VoiceOver Safari lease.');
+  }
   let session;
+  let connection;
   let cleanup = notLaunched;
   let failed = true;
   try {
-    const budget = Math.min(lifetimeMs, lease.expiresAt - Date.now());
-    if (budget <= 0) {
-      throw new Error('Lease expired.');
-    }
-    const signal = AbortSignal.any([stop, AbortSignal.timeout(budget)]);
-    const pollSignal = AbortSignal.any([stop, AbortSignal.timeout(budget + 5000)]);
+    connection = await openConnection(lease, stop);
+    const { signal, tunnel } = connection;
     const startup = AbortSignal.any([signal, AbortSignal.timeout(80_000)]);
     startup.throwIfAborted();
-    sdk ??= await import('@accesslint/voiceover');
-    const url = await approvedPage(lease.url, resolve);
-    const approval = pageApproval(lease, resolve, url);
+    if (!sdk) {
+      if (process.platform !== 'darwin' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted' ||
+          process.env.GITHUB_ACTIONS !== 'true') throw new Error('Expected a disposable Mac.');
+      sdk = await import('@accesslint/voiceover');
+    }
+    const url = tunnel ? tunnel.url : await approvedPage(lease.url, resolve);
+    const approval = tunnel ? undefined : pageApproval(lease, resolve, url);
     const previewAccess = await hasPreviewAccess(sdk, startup);
     startup.throwIfAborted();
     cleanup = undefined;
     session = await sdk.openVoiceOver(url, {
       isolated: true,
-      navigation: { approve: approval.check },
+      navigation: approval ? { approve: approval.check } : 'exact-url',
       idleMs: 330_000,
       lifetimeMs,
       signal: startup,
     });
+    const target = await session.window({ signal: startup });
     if (
-      session.url !== approval.hrefFor() ||
-      !validSafariWindow(await session.window({ signal: startup }))
+      (tunnel && !tunnel.loaded) ||
+      session.url !== (approval ? approval.hrefFor() : url.href) ||
+      !validSafariWindow(target)
     ) {
       throw new Error('Unexpected VoiceOver target.');
     }
-    await serve(lease, session, sdk.appleEventsCommandSchema, approval, {
-      signal,
-      pollSignal,
-      pause,
-      previewAccess,
-    });
+    const adapter = voiceOverAdapter(session, sdk.appleEventsCommandSchema, approval, previewAccess);
+    await serve(lease, adapter, connection, pause);
     failed = false;
   } catch (error) {
     cleanup ??= error?.cleanup;
   } finally {
+    connection?.tunnel?.close();
     if (session) {
       cleanup = await session.close().catch(() => undefined);
     }
@@ -253,6 +201,8 @@ export function runnerBudget(env, now = Date.now()) {
     env.RUNNER_OS !== 'macOS' ||
     env.RUNNER_ARCH !== 'ARM64' ||
     env.GITHUB_EVENT_NAME !== 'workflow_dispatch' ||
+    !/^[1-9][0-9]*$/.test(env.GITHUB_ACTOR_ID) ||
+    !env.GITHUB_ACTOR || env.GITHUB_ACTOR.endsWith('[bot]') ||
     env.WORKFLOW_REPOSITORY !== 'AccessLint/screen-reader-lab' ||
     env.GITHUB_RUN_ATTEMPT !== '1' ||
     !Number.isSafeInteger(startedAt) ||

@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   session:
-    if: github.event_name == 'workflow_dispatch' && github.actor == 'screen-reader-lab[bot]' && github.run_attempt == '1'
+    if: github.event_name == 'workflow_dispatch' && github.actor_id != '' && !endsWith(github.actor, '[bot]') && github.run_attempt == '1'
     runs-on: xcode-27
     timeout-minutes: 10
     defaults:

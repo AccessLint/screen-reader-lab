@@ -18,15 +18,20 @@ test('the setup skill provides a pinned, dispatch-only caller for the shared req
   expect(skill).toContain('(references/workflow.md)');
   const instructions = readFileSync(`${directory}/references/workflow.md`, 'utf8');
   const template = instructions.match(/```yaml\n([\s\S]+?)\n```/)[1];
-  const caller = Bun.YAML.parse(template.replaceAll('WORKFLOW_SHA', release));
-  expect(caller.name).toBe(`Screen Reader Lab @ ${release}`);
-  expect(caller.on).toEqual({ workflow_dispatch: shared.on.workflow_call });
-  expect(caller.jobs).toEqual({
-    voiceover: {
-      uses: `AccessLint/screen-reader-lab/${workflow}@${release}`,
+  const caller = Bun.YAML.parse(template.replaceAll('REVIEWED_SHA', release));
+  expect(caller.name).toBe('accesslint-lab');
+  expect(caller.on).toEqual({ workflow_dispatch: {inputs:{
+    ...shared.on.workflow_call.inputs,
+    reader:{description:'Screen reader',type:'choice',required:true,options:['voiceover','nvda']},
+  }} });
+  expect(Object.keys(caller.jobs)).toEqual(['voiceover','nvda']);
+  for (const reader of ['voiceover','nvda']) {
+    expect(caller.jobs[reader]).toEqual({
+      if: `inputs.reader == '${reader}'`,
+      uses: `AccessLint/screen-reader-lab/.github/workflows/${reader}-session.yml@${release}`,
       with: { request_id: '${{ inputs.request_id }}' },
-    },
-  });
+    });
+  }
   expect(shared.on).toEqual({
     workflow_call: {
       inputs: { request_id: { description: expect.any(String), type: 'string', required: true } },
@@ -120,4 +125,55 @@ test('the smoke test exercises the same runner, Finder focus and locked SDK with
   expect(sdk.version).toBe(lock.packages[''].dependencies['@accesslint/voiceover']);
   expect(sdk.integrity).toMatch(/^sha512-/);
   expect(sdk.resolved).toStartWith('https://registry.npmjs.org/@accesslint/voiceover/');
+});
+
+test('Windows uses the same opaque dispatch contract and verifies desktop cleanup', () => {
+  const windows = Bun.YAML.parse(readFileSync('.github/workflows/nvda-session.yml', 'utf8'));
+  const instructions = readFileSync(worker + '/windows/README.md', 'utf8');
+  const template = instructions.match(/```yaml\n([\s\S]+?)\n```/)[1];
+  const caller = Bun.YAML.parse(template.replaceAll('REVIEWED_SHA', release));
+  expect(caller.name).toBe('accesslint-lab');
+  expect(instructions).toContain('.github/workflows/accesslint-lab.yml');
+  const reference = readFileSync('plugins/screen-reader-lab/skills/setup/references/workflow.md', 'utf8');
+  expect(reference).toContain(template);
+  expect(caller.on.workflow_dispatch.inputs.request_id).toEqual(windows.on.workflow_call.inputs.request_id);
+  expect(caller.permissions).toEqual(shared.permissions);
+  expect(caller.jobs.nvda).toEqual({
+    if: "inputs.reader == 'nvda'",
+    uses: 'AccessLint/screen-reader-lab/.github/workflows/nvda-session.yml@' + release,
+    with: { request_id: '${{ inputs.request_id }}' },
+  });
+  expect(windows.on).toEqual(shared.on);
+  expect(windows.permissions).toEqual(shared.permissions);
+  const win = windows.jobs.session;
+  expect(win.if).toBe(job.if);
+  expect(win.if).toContain("github.actor_id != ''");
+  expect(win.if).toContain("!endsWith(github.actor, '[bot]')");
+  expect(win['runs-on']).toBe('windows-2025');
+  expect(win.steps[1].with).toEqual(job.steps[1].with);
+  expect(win.steps.at(-1).if).toBe("always() && steps.setup.outcome == 'success'");
+  expect(win.steps.at(-1).run).toContain('desktop.ps1 -Mode cleanup');
+  expect(win.steps.find(step => step.run?.includes('node windows/worker.mjs')).run).toContain('*> $null');
+});
+
+test('only the Windows runner installs and prepares Guidepup', () => {
+  const windows = Bun.YAML.parse(readFileSync('.github/workflows/nvda-session.yml', 'utf8'));
+  const smoke = Bun.YAML.parse(readFileSync('.github/workflows/nvda-smoke.yml', 'utf8'));
+  const mac = JSON.parse(readFileSync(worker + '/package-lock.json', 'utf8'));
+  const lock = JSON.parse(readFileSync(worker + '/windows/package-lock.json', 'utf8'));
+  expect(JSON.stringify(job.steps)).not.toMatch(/guidepup/i);
+  expect(Object.keys(mac.packages).some(name => name.includes('@guidepup/'))).toBe(false);
+  for (const name of ['@guidepup/guidepup', '@guidepup/setup']) {
+    expect(lock.packages['node_modules/' + name].version).toBe(lock.packages[''].dependencies[name]);
+    expect(lock.packages['node_modules/' + name].integrity).toMatch(/^sha512-/);
+  }
+  const prepare = windows.jobs.session.steps.find(step => step.id === 'setup');
+  expect(prepare.run).toContain('ACTIONS_ID_TOKEN_REQUEST_TOKEN');
+  expect(prepare.run).toContain('Set-Location windows');
+  expect(prepare.run).toContain('guidepup setup --ci');
+  expect(prepare.run).toContain('guidepup install nvda');
+  const smokeStep = smoke.jobs.nvda.steps.find(step => step.run?.includes('guidepup setup --ci'));
+  expect(smokeStep['working-directory'] ?? smoke.jobs.nvda.defaults.run['working-directory'])
+    .toBe(worker + '/windows');
+  expect(smokeStep.run).toContain('guidepup install nvda');
 });

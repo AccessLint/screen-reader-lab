@@ -41,6 +41,8 @@ test('scopes identity to the claim and the lease to this session', async () => {
   });
 
   assert.deepEqual(env, {});
+  assert.equal(lease.reader, 'voiceover');
+  assert.equal(lease.browser, 'safari');
   assert.equal(lease.url, url);
   assert.equal(lease.expiresAt, expires_at * 1000);
   await lease.approveDestination(url, signal, 'navigation');

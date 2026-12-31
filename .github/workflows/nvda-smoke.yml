@@ -1,0 +1,50 @@
+name: NVDA smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  nvda:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: packages/voiceover-session/windows
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check the disposable desktop
+        run: |
+          pwsh -NoProfile -NonInteractive -File desktop.ps1 -Mode empty
+          if ($LASTEXITCODE -ne 0) { throw 'Desktop already in use' }
+          Get-Culture
+          Get-WinUserLanguageList
+      - name: Install the tunnel client dependencies
+        working-directory: packages/voiceover-session
+        run: npm ci --ignore-scripts --workspaces=false
+      - name: Check session isolation and cleanup failures
+        working-directory: packages/voiceover-session
+        run: node --test test/nvda.test.mjs
+      - run: npm ci --ignore-scripts --workspaces=false
+      - name: Check heading shortcut guards in Chrome
+        run: node --test chrome-guards.mjs
+      - name: Set up Guidepup and NVDA
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm exec --offline -- guidepup setup --ci
+          npm exec --offline -- guidepup install nvda
+      - name: Read the fixture with NVDA and Chrome
+        timeout-minutes: 3
+        run: npm test --workspaces=false
+      - name: Verify desktop cleanup
+        if: always()
+        run: pwsh -NoProfile -NonInteractive -File desktop.ps1 -Mode cleanup

@@ -24,15 +24,32 @@ test('setup checks the workspace and exact repository separately from page appro
 
 test('setup handles every GitHub status and checks the ready repository list', () => {
   expect(skill).toContain('githubSetup.status');
-  for (const status of ['unknown', 'not_connected', 'workflow_pending', 'ready']) {
+  for (const status of ['unknown', 'not_connected', 'ready']) {
     expect(skill).toContain(`\`${status}\``);
   }
   expect(skill).toContain('cloud.repositories');
 });
 
-test('setup distinguishes lost access from a first connection', () => {
-  const nextStep = skill.split('\n').find(line => line.startsWith('| `not_connected`'));
-  expect(nextStep).toMatch(/previously connected/i);
-  expect(nextStep).toMatch(/stop/i);
-  expect(nextStep).toMatch(/ask/i);
+test('setup directs the developer to the local CLI and a pinned caller', () => {
+  expect(skill).toContain('gh --version');
+  expect(skill).toContain('gh auth status --active --hostname github.com');
+  expect(skill).toContain('gh auth login');
+  expect(skill).toContain('accesslint lab init --dry-run');
+  expect(skill).toContain('in the foreground');
+  expect(skill).toContain('Ctrl+C');
+  expect(skill).toContain('accesslint lab connect --repo OWNER/REPO');
+  expect(skill).toContain('pinned caller');
+});
+
+test('NVDA setup keeps unpinned drafts local and separates PR approval from initialization', () => {
+  expect(skill).toContain('accesslint lab init --dry-run');
+  expect(skill).toContain('nvda_workers_list({})');
+  expect(skill).toContain('Keep drafts with `REVIEWED_SHA` local');
+  expect(workflow).toContain('accesslint-lab.yml');
+  expect(workflow).toContain('nvda_workflow_sha');
+  expect(workflow).toContain('voiceover-session.yml');
+  expect(workflow).toContain('nvda-session.yml');
+  expect(workflow).toContain('explicit approval to publish');
+  expect(workflow).toContain('gh pr create --draft');
+  expect(workflow).toContain('one-file diff');
 });
