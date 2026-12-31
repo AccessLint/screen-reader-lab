@@ -1,0 +1,74 @@
+name: Screen Reader Lab NVDA session
+
+on:
+  workflow_call:
+    inputs:
+      request_id:
+        description: Screen Reader Lab request ID
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  session:
+    if: github.event_name == 'workflow_dispatch' && github.actor_id != '' && !endsWith(github.actor, '[bot]') && github.run_attempt == '1'
+    runs-on: windows-2025
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Validate the session request and runner revision
+        env:
+          REQUEST_ID: ${{ inputs.request_id }}
+          WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: |
+          "JOB_STARTED_AT=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())" >> $env:GITHUB_ENV
+          if ($env:WORKFLOW_REPOSITORY -cne 'AccessLint/screen-reader-lab' -or
+              $env:WORKFLOW_SHA -cnotmatch '\A[0-9a-f]{40}\z' -or
+              $env:REQUEST_ID -cnotmatch '\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z') {
+            throw 'Invalid session request.'
+          }
+      - name: Check out Screen Reader Lab at the reusable workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Prepare the Windows desktop and locked dependencies
+        id: setup
+        timeout-minutes: 2
+        working-directory: packages/voiceover-session
+        run: |
+          Remove-Item Env:ACTIONS_ID_TOKEN_REQUEST_URL, Env:ACTIONS_ID_TOKEN_REQUEST_TOKEN, Env:ACTIONS_RUNTIME_TOKEN -ErrorAction SilentlyContinue
+          $PSNativeCommandUseErrorActionPreference = $true
+          pwsh -NoProfile -NonInteractive -File windows/desktop.ps1 -Mode empty
+          npm ci --workspaces=false --ignore-scripts --no-audit --no-fund --logs-max=0
+          Set-Location windows
+          npm ci --workspaces=false --ignore-scripts --no-audit --no-fund --logs-max=0
+          npm exec --offline -- guidepup setup --ci
+          npm exec --offline -- guidepup install nvda
+      - name: Run the approved NVDA session
+        working-directory: packages/voiceover-session
+        env:
+          REQUEST_ID: ${{ inputs.request_id }}
+          WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: |
+          node windows/worker.mjs *> $null
+          if ($LASTEXITCODE -ne 0) {
+            throw 'NVDA session failed. Check the session status in AccessLint.'
+          }
+      - name: Verify desktop cleanup
+        if: always() && steps.setup.outcome == 'success'
+        working-directory: packages/voiceover-session
+        timeout-minutes: 1
+        run: pwsh -NoProfile -NonInteractive -File windows/desktop.ps1 -Mode cleanup

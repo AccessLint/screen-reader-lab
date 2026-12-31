@@ -21,15 +21,19 @@ In Claude Code, install the [hosted plugin](plugins/screen-reader-lab/README.md)
 
 ### Use a temporary Mac with Screen Reader Lab
 
-Ask your assistant “Set up Screen Reader Lab for OWNER/REPO.” It will check your workspace and guide you through [connecting GitHub](https://www.accesslint.com/help/test-with-voiceover/#github-actions) if needed.
+Ask your assistant “Set up Screen Reader Lab for OWNER/REPO.” It will check your workspace and guide you through [setting up the CLI and pinned workflow](https://www.accesslint.com/help/test-with-voiceover/#github-actions) if needed.
 
-[Approve the page](https://app.accesslint.com/settings/voiceover_workers) before testing. Each launch requires confirmation and uses the repository owner’s Actions minutes, which may incur charges.
+Run `accesslint lab connect HTTPS_PAGE` from your repository with GitHub CLI signed in. Keep it open. [Approve the page](https://app.accesslint.com/settings/voiceover_workers) before testing. Each launch requires confirmation and uses the repository owner’s Actions minutes, which may incur charges.
 
 ## Write automated tests
 
 Automate Safari or a foreground macOS app with [`@accesslint/voiceover`](packages/voiceover/README.md) in TypeScript. This repository includes Safari fixtures for [Playwright](packages/voiceover-playwright/README.md) and [Vitest](packages/voiceover-vitest/README.md).
 
 [Set up your Mac](packages/voiceover/README.md#requirements) or use [GitHub Actions](#run-voiceover-tests-in-github-actions). Run one VoiceOver test at a time and keep the test window in front.
+
+## Test NVDA in GitHub Actions
+
+The [Windows smoke test](tests/nvda/README.md) checks a synthetic reading list with NVDA and Chrome. The [interactive Windows pilot](packages/voiceover-session/windows/README.md) uses the shared CLI-dispatched workflow for testing a local preview. Each session uses a fresh Windows desktop and the repository owner's Actions minutes.
 
 ## Run VoiceOver tests in GitHub Actions
 

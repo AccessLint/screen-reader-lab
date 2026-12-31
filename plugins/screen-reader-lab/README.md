@@ -22,11 +22,13 @@ Follow the [Mac pairing guide](https://www.accesslint.com/help/test-with-voiceov
 
 ### Temporary Mac on GitHub Actions
 
-Tell Claude which repository to use. If prompted, [connect GitHub](https://www.accesslint.com/help/test-with-voiceover/#github-actions). Back in chat, replace `OWNER/REPO` with your repository name.
+Run `accesslint lab init --dry-run` to preview the shared workflow for both readers, then `accesslint lab init` to create it locally. Keep a draft containing `REVIEWED_SHA` local. Rerun the command after release to complete it. Review and merge a pinned workflow into the default branch as described in the [GitHub Actions guide](https://www.accesslint.com/help/test-with-voiceover/#github-actions). Install [GitHub CLI](https://cli.github.com/) and sign in with `gh auth login`. In a separate terminal, run `accesslint lab connect --repo OWNER/REPO HTTPS_PAGE` in the foreground. Keep it open until the session ends or press Ctrl+C to stop. Back in chat, replace `OWNER/REPO` with your repository name.
 
 > Check Screen Reader Lab setup for OWNER/REPO.
 
-If a workflow is missing, review Claude’s preview before approving a draft PR. Merge it yourself and repeat the check.
+The same `.github/workflows/accesslint-lab.yml` runs NVDA on Windows with Chrome. See the [NVDA setup guide](../../packages/voiceover-session/windows/README.md) for the foreground command.
+
+Initialization only creates a local file. If you want a pull request, ask your assistant to show the one-file diff and open a draft PR. Publishing requires your approval. Merge it yourself and repeat the check.
 
 Confirm the repository and public HTTPS page before each launch. Tests use the repository owner’s Actions minutes and may incur charges. Use a paired Mac for typing.
 
@@ -50,7 +52,7 @@ In Claude Code, `/screen-reader-lab:voiceover` followed by the URL runs a short 
 
 - **Website approval.** Claude sends the URL to AccessLint for approval checks even if you never start a session. You can edit or clear your workspace’s website list in [Mac settings](https://app.accesslint.com/settings/voiceover_workers).
 - **Workflow setup.** When you request a workflow PR, the setup skill contacts GitHub directly through your local GitHub CLI to check your account and repository and, with approval, submit the change. It also requests the runner revision from [AccessLint’s public endpoint](https://app.accesslint.com/api/v1/screen-reader-lab) without GitHub credentials.
-- **Temporary Mac.** AccessLint sends only a request ID as workflow input. After verifying the GitHub job’s identity, AccessLint gives the Mac the approved URL and exchanges commands and results with it. AccessLint encrypts the URL, commands and results and schedules the session record for deletion one hour after launch.
+- **Temporary Mac.** Your CLI sends only the reader and request ID as workflow inputs using your local GitHub sign-in. After verifying the GitHub job’s identity, AccessLint gives the Mac the approved URL and exchanges commands and results with it. AccessLint encrypts the URL, commands and results and schedules the session record for deletion one hour after launch.
 - **GitHub visibility.** Anyone with read access to the repository can see job details and logs. Your repository and organization settings govern their retention. The standard workflow runs without checking out your project or using repository secrets. It suppresses test output in the job log, makes no recording and uploads no test artifacts.
 - **Live preview.** When you choose **Watch live** on a paired or temporary Mac, AccessLint relays images of the Safari test window and VoiceOver overlays to your chat. **Stop preview** ends sharing.
 - **Paired Mac.** AccessLint sends commands through Cloudflare Tunnel. AccessLint retains pairing records and typically removes routing records after 24–48 hours.
